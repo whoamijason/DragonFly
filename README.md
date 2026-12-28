@@ -19,13 +19,13 @@
 
 
 <h4>
-  <a href="https://github.com/whoamijas0n/DragonFly/">[-]  View Demo</a>
+  <a href="https://github.com/whoamijason/DragonFly/">[-]  View Demo</a>
   &nbsp;|&nbsp;
-  <a href="https://github.com/whoamijas0n/DragonFly">[-]  Documentation</a>
+  <a href="https://github.com/whoamijason/DragonFly">[-]  Documentation</a>
   &nbsp;|&nbsp;
-  <a href="https://github.com/whoamijas0n/DragonFly/issues/new">[-]  Report Bug</a>
+  <a href="https://github.com/whoamijason/DragonFly/issues/new">[-]  Report Bug</a>
   &nbsp;|&nbsp;
-  <a href="https://github.com/whoamijas0n/DragonFly/issues/new">[-]  Request Feature</a>
+  <a href="https://github.com/whoamijason/DragonFly/issues/new">[-]  Request Feature</a>
 </h4>
 
 </div>
@@ -378,7 +378,7 @@ Ambos scripts comparten la misma lógica de detección de la ruta raíz del proy
 ### Clonar el repositorio
 
 ```bash
-git clone https://github.com/whoamijas0n/DragonFly.git
+git clone https://github.com/whoamijason/DragonFly.git
 cd DragonFly
 ```
 
@@ -961,8 +961,8 @@ DragonFly/
 
 <div align="center">
 
-<a href="https://github.com/whoamijas0n/DragonFly/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=whoamijas0n/DragonFly" alt="contrib.rocks image" />
+<a href="https://github.com/whoamijason/DragonFly/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=whoamijason/DragonFly" alt="contrib.rocks image" />
 </a>
 
 </div>
