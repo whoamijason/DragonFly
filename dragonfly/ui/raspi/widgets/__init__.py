@@ -1,17 +1,17 @@
 """
-dragonfly/ui/raspi/widgets - Componentes táctiles especializados para Raspberry Pi.
+dragonfly/ui/raspi/widgets - Specialized touch components for Raspberry Pi.
 """
 
 from dragonfly.ui.raspi.widgets.scrollable import ScrollableFrame
-from dragonfly.ui.raspi.widgets.numpad import TecladoNumerico
-from dragonfly.ui.raspi.widgets.keyboard import TecladoCompleto
-from dragonfly.ui.raspi.widgets.hud import crear_card, crear_separador, crear_statusbar
+from dragonfly.ui.raspi.widgets.numpad import NumericKeypad
+from dragonfly.ui.raspi.widgets.keyboard import FullKeyboard
+from dragonfly.ui.raspi.widgets.hud import create_card, create_separator, create_statusbar
 
 __all__ = [
     "ScrollableFrame",
-    "TecladoNumerico",
-    "TecladoCompleto",
-    "crear_card",
-    "crear_separador",
-    "crear_statusbar"
+    "NumericKeypad",
+    "FullKeyboard",
+    "create_card",
+    "create_separator",
+    "create_statusbar"
 ]

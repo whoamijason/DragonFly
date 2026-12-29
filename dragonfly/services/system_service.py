@@ -1,6 +1,6 @@
 """
-dragonfly/services/system_service.py - Servicio de soporte del sistema operativo y hardware.
-Gestiona redes Wi-Fi (nmcli), Bluetooth (bluetoothctl), métricas de hardware y perfiles USB OTG.
+dragonfly/services/system_service.py - Operating system and hardware support service.
+Manages Wi-Fi networks (nmcli), Bluetooth (bluetoothctl), hardware metrics, and USB OTG profiles.
 """
 
 import os
@@ -14,38 +14,38 @@ from dragonfly.core import usb_gadget
 
 class SystemService:
     """
-    Gestiona utilidades del sistema operativo, conexiones y configuración de periféricos.
+    Manages OS utilities, wireless connections, and peripheral configuration.
     """
 
     def __init__(self, executor: CommandExecutor = None):
         self.executor = executor or CommandExecutor()
 
     # -------------------------------------------------------------
-    # GESTIÓN DE REDES WI-FI (CLIENTE NMCLI)
+    # WI-FI NETWORK MANAGEMENT (NMCLI CLIENT)
     # -------------------------------------------------------------
     def scan_wifi_networks(self, iface: str):
         """
-        Escanea puntos de acceso disponibles para conexión mediante nmcli.
-        Retorna una lista de diccionarios [{'ssid': ..., 'security': ..., 'signal': ...}].
+        Scans available access points for connection using nmcli.
+        Returns a list of dicts [{'ssid': ..., 'security': ..., 'signal': ...}].
         """
         cmd = f"sudo nmcli -t -f SSID,SECURITY,SIGNAL dev wifi list ifname {iface} --rescan yes"
         stdout, stderr, rc = self.executor.run_sync(cmd)
-        redes = []
-        ssids_vistos = set()
-        for linea in stdout.splitlines():
-            partes = linea.split(":")
-            if partes and partes[0].strip():
-                ssid = partes[0].strip()
-                if ssid not in ssids_vistos:
-                    ssids_vistos.add(ssid)
-                    sec = partes[1].strip() if len(partes) > 1 else "Abierta"
-                    sig = partes[2].strip() if len(partes) > 2 else ""
-                    redes.append({"ssid": ssid, "security": sec, "signal": sig})
-        return redes
+        networks = []
+        seen_ssids = set()
+        for line in stdout.splitlines():
+            parts = line.split(":")
+            if parts and parts[0].strip():
+                ssid = parts[0].strip()
+                if ssid not in seen_ssids:
+                    seen_ssids.add(ssid)
+                    sec = parts[1].strip() if len(parts) > 1 else "Open"
+                    sig = parts[2].strip() if len(parts) > 2 else ""
+                    networks.append({"ssid": ssid, "security": sec, "signal": sig})
+        return networks
 
     def connect_wifi(self, iface: str, ssid: str, password: str = None, on_output=None, on_finish=None):
         """
-        Conecta la interfaz Wi-Fi a un punto de acceso mediante NetworkManager.
+        Connects the Wi-Fi interface to an access point via NetworkManager.
         """
         if password:
             cmd = f"sudo nmcli dev wifi connect '{ssid}' password '{password}' ifname '{iface}'"
@@ -54,100 +54,100 @@ class SystemService:
         return self.executor.run_async(cmd, on_output=on_output, on_finish=on_finish)
 
     # -------------------------------------------------------------
-    # GESTIÓN BLUETOOTH (BLUETOOTHCTL)
+    # BLUETOOTH MANAGEMENT (BLUETOOTHCTL)
     # -------------------------------------------------------------
     def get_bluetooth_adapters(self):
-        """Retorna los adaptadores Bluetooth locales."""
+        """Returns local Bluetooth adapters."""
         return get_bluetooth_interfaces()
 
     def scan_bluetooth(self, duration: int = 10):
         """
-        Escanea dispositivos Bluetooth cercanos durante el tiempo indicado.
-        Retorna lista de tuplas (mac, nombre).
+        Scans nearby Bluetooth devices for the specified duration.
+        Returns a list of (mac, name) tuples.
         """
         try:
             safe_run(f"sudo bluetoothctl --timeout {duration} scan on", shell=True,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            salida = safe_check_output("sudo bluetoothctl devices", shell=True, text=True)
-            dispositivos = []
-            for linea in salida.splitlines():
-                partes = linea.split(" ")
-                if len(partes) >= 3 and partes[0] == "Device":
-                    mac = partes[1]
-                    nombre = " ".join(partes[2:])
-                    dispositivos.append((mac, nombre))
-            return dispositivos
+            output = safe_check_output("sudo bluetoothctl devices", shell=True, text=True)
+            devices = []
+            for line in output.splitlines():
+                parts = line.split(" ")
+                if len(parts) >= 3 and parts[0] == "Device":
+                    mac = parts[1]
+                    name = " ".join(parts[2:])
+                    devices.append((mac, name))
+            return devices
         except Exception:
             return []
 
     def pair_and_connect_bluetooth(self, mac: str, on_output=None) -> str:
         """
-        Empareja y establece conexión con un dispositivo Bluetooth por su dirección MAC.
+        Pairs and establishes a connection with a Bluetooth device by MAC address.
         """
         try:
             if on_output:
-                on_output(f"[*] Emparejando con {mac}...")
+                on_output(f"[*] Pairing with {mac}...")
             pair = safe_run(f"sudo bluetoothctl -- pair {mac}", shell=True, capture_output=True, text=True, timeout=30)
             if "Pairing successful" in pair.stdout or "Paired: yes" in pair.stdout:
                 if on_output:
-                    on_output("[+] Emparejamiento exitoso. Conectando...")
+                    on_output("[+] Pairing successful. Connecting...")
                 conn = safe_run(f"sudo bluetoothctl -- connect {mac}", shell=True, capture_output=True, text=True, timeout=30)
                 if "Connection successful" in conn.stdout or "Connected: yes" in conn.stdout:
-                    return "ÉXITO: Dispositivo conectado."
-                return f"ERROR: Fallo de conexión ({conn.stderr.strip()})"
-            return f"ERROR: Fallo en emparejamiento ({pair.stderr.strip()})"
+                    return "SUCCESS: Device connected."
+                return f"ERROR: Connection failed ({conn.stderr.strip()})"
+            return f"ERROR: Pairing failed ({pair.stderr.strip()})"
         except Exception as e:
-            return f"EXCEPCIÓN: {e}"
+            return f"EXCEPTION: {e}"
 
     # -------------------------------------------------------------
-    # MÉTRICAS Y CONTROL DE ENERGÍA
+    # METRICS AND POWER CONTROL
     # -------------------------------------------------------------
     def get_system_metrics(self, metric_type: str, on_output=None, on_finish=None):
         """
-        Ejecuta comandos de telemetría del sistema operativo:
+        Runs OS telemetry commands:
         'storage', 'memory', 'cpu', 'connections'.
         """
-        comandos = {
+        commands = {
             "storage": "df -h",
             "memory": "free -h",
             "cpu": "ps aux --sort=-%cpu | head -n 15",
             "connections": "ss -tulnp"
         }
-        cmd = comandos.get(metric_type, "uptime")
+        cmd = commands.get(metric_type, "uptime")
         return self.executor.run_async(cmd, on_output=on_output, on_finish=on_finish)
 
     def power_off(self):
-        """Apaga el sistema de forma segura."""
+        """Safely shuts down the system."""
         safe_run("sudo poweroff", shell=True)
 
     def reboot(self):
-        """Reinicia el sistema de forma segura."""
+        """Safely reboots the system."""
         safe_run("sudo reboot", shell=True)
 
     # -------------------------------------------------------------
-    # PERFILES USB OTG (RASPBERRY PI ZERO) - GADGET COMPUESTO
+    # USB OTG PROFILES (RASPBERRY PI ZERO) - COMPOSITE GADGET
     # -------------------------------------------------------------
     def get_usb_gadget_status(self) -> dict:
         """
-        Retorna el estado actual del gadget USB (perfil activo, modo OTG,
-        interfaces, servicio de arranque) para mostrarlo en la interfaz.
+        Returns the current USB gadget status (active profile, OTG mode,
+        interfaces, boot service) for display in the UI.
         """
         return usb_gadget.status()
 
-    def configure_usb_gadget_profile(self, modo: str, on_output=None) -> dict:
+    def configure_usb_gadget_profile(self, mode: str, on_output=None) -> dict:
         """
-        Aplica un perfil USB OTG.
+        Applies a USB OTG profile.
 
-        - Perfiles gadget (hid, ecm, rndis, hid_ecm, hid_rndis): se construyen y
-          conmutan EN CALIENTE si el puerto ya está en modo periférico (sin reinicio).
-        - Perfil host: actualiza config.txt, deshabilita el gadget y exige reinicio.
-        - Si el puerto estaba en host y se pide un perfil gadget, se deja configurado
-          para el siguiente arranque y se avisa que hace falta reiniciar UNA vez.
+        - Gadget profiles (hid, ecm, rndis, hid_ecm, hid_rndis): built and
+          HOT-SWAPPED when the port is already in peripheral mode (no reboot).
+        - Host profile: updates config.txt, disables the gadget, and requires reboot.
+        - If the port was in host mode and a gadget profile is requested, it is
+          scheduled for the next boot and a single reboot is requested.
 
-        Retorna {'ok': bool, 'mode': 'live'|'reboot'|'error', 'message': str}.
+        Returns {'ok': bool, 'mode': 'live'|'reboot'|'error', 'message': str}.
         """
         log = on_output if callable(on_output) else (lambda _m: None)
-        key = usb_gadget.normalize_profile(modo)
+        key = usb_gadget.normalize_profile(mode)
 
         if key == "host":
             usb_gadget.teardown(log)
@@ -156,42 +156,42 @@ class SystemService:
             return {
                 "ok": True,
                 "mode": "reboot",
-                "message": "[!] Modo Host configurado. El sistema se apagará para que reconecte los periféricos USB.",
+                "message": "[!] Host mode configured. The system will shut down so you can reconnect USB peripherals.",
             }
 
         if key not in usb_gadget.PROFILES:
-            log(f"[!] Perfil no soportado: {modo}")
-            return {"ok": False, "mode": "error", "message": f"Perfil no soportado: {modo}"}
+            log(f"[!] Unsupported profile: {mode}")
+            return {"ok": False, "mode": "error", "message": f"Unsupported profile: {mode}"}
 
-        # Activos de arranque (script + systemd) y perfil persistente, siempre al día.
+        # Keep boot assets (script + systemd) and persisted profile up to date.
         usb_gadget.install_boot_assets(log)
         usb_gadget.persist_profile(key, log)
 
         if not usb_gadget.is_peripheral_mode():
-            # El OTG está en host: se programa el perfil y se pide UN reinicio.
+            # OTG is in host mode: schedule profile and request ONE reboot.
             usb_gadget.set_dr_mode("peripheral", log)
             usb_gadget.enable_service(log)
-            etiqueta = usb_gadget.PROFILE_LABELS.get(key, key)
-            mensaje = (
-                f"[!] El puerto OTG estaba en modo Host. Perfil '{etiqueta}' programado: "
-                "REINICIA la Raspberry Pi para activarlo. Después, los cambios de perfil serán en caliente."
+            label = usb_gadget.PROFILE_LABELS.get(key, key)
+            message = (
+                f"[!] OTG port was in Host mode. Profile '{label}' scheduled: "
+                "REBOOT the Raspberry Pi to activate it. Subsequent profile switches will be live."
             )
-            log(mensaje)
-            return {"ok": True, "mode": "reboot", "message": mensaje}
+            log(message)
+            return {"ok": True, "mode": "reboot", "message": message}
 
-        # Modo periférico: conmutación en caliente sin reinicio.
+        # Peripheral mode: live hot-swap without rebooting.
         if usb_gadget.current_profile() == key:
-            log(f"[*] El perfil '{key}' ya está activo.")
-            return {"ok": True, "mode": "live", "message": f"El perfil '{key}' ya estaba activo."}
+            log(f"[*] Profile '{key}' is already active.")
+            return {"ok": True, "mode": "live", "message": f"Profile '{key}' was already active."}
 
-        log(f"[*] Conmutando gadget USB en caliente al perfil '{key}'...")
+        log(f"[*] Hot-swapping USB gadget to profile '{key}'...")
         ok = usb_gadget.apply(key, log)
         if ok:
-            etiqueta = usb_gadget.PROFILE_LABELS.get(key, key)
-            mensaje = f"[+] Perfil '{etiqueta}' activo en caliente (sin reinicio)."
-            log(mensaje)
-            return {"ok": True, "mode": "live", "message": mensaje}
+            label = usb_gadget.PROFILE_LABELS.get(key, key)
+            message = f"[+] Profile '{label}' active live (no reboot required)."
+            log(message)
+            return {"ok": True, "mode": "live", "message": message}
 
-        mensaje = f"[!] No se pudo aplicar el perfil '{key}'. Revise la consola."
-        log(mensaje)
-        return {"ok": False, "mode": "error", "message": mensaje}
+        message = f"[!] Could not apply profile '{key}'. Check the console."
+        log(message)
+        return {"ok": False, "mode": "error", "message": message}

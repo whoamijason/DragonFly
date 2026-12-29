@@ -1,9 +1,9 @@
-REM Abre la web fakeupdate.net a pantalla completa
+REM Opens fakeupdate.net in fullscreen mode
 DELAY 1000
 GUI r
 DELAY 500
 STRING microsoft-edge:http://fakeupdate.net/win10ue/
 ENTER
-REM Damos 5 segundos para que Edge cargue la página antes de dar F11
+REM Wait 5 seconds for Edge to load the page before pressing F11
 DELAY 5000
 F11

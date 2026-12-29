@@ -1,21 +1,21 @@
 """
-dragonfly/services/wifi_audit_service.py - Reconocimiento WiFi pasivo (WiFi Audit 2.0 v1).
+dragonfly/services/wifi_audit_service.py - Passive WiFi reconnaissance (WiFi Audit 2.0 v1).
 
-Este módulo concentra el parseo de airodump-ng, el enriquecimiento de redes y la
-generación de reportes. Es deliberadamente independiente de la UI y no ejecuta
-ataques: solo observa el espectro y documenta lo detectado.
+This module handles airodump-ng CSV parsing, network enrichment, and report
+generation. It is deliberately UI-independent and performs no active
+transmissions: it only observes the spectrum and documents detected networks.
 
-Alcance v1:
-- SSID, BSSID, canal, banda y señal (dBm / %).
-- Seguridad, cifrado y autenticación.
+v1 Scope:
+- SSID, BSSID, channel, band, and signal (dBm / %).
+- Security, cipher, and authentication.
 - Beacons, data/IV.
-- Clientes observados por red.
-- Fabricante del AP (OUI).
-- Score de honeypot + motivos.
+- Observed clients per network.
+- AP vendor (OUI).
+- Honeypot heuristic score + reasons.
 
-Nota: el CSV de airodump-ng expone una sola columna "# IV" para el contador de
-datos/IV del AP. Por compatibilidad se publican las claves ``data`` e ``iv`` con
-ese mismo valor.
+Note: airodump-ng's CSV exposes a single "# IV" column for the AP's data/IV
+counter. Both ``data`` and ``iv`` keys are published with that value for
+compatibility.
 """
 
 from __future__ import annotations
@@ -36,15 +36,15 @@ from dragonfly.core.session import SessionManager
 from dragonfly.core.subprocess_utils import safe_popen, safe_run, terminate_process_group
 
 # ---------------------------------------------------------------------------
-# Constantes
+# Constants
 # ---------------------------------------------------------------------------
 
 BAND_FLAGS = {"2.4": "bg", "5": "a"}
 BAND_LABELS = {"2.4": "2.4 GHz", "5": "5 GHz"}
-HIDDEN_SSID = "<Oculta>"
+HIDDEN_SSID = "<Hidden>"
 
-# OUI de respaldo para instalaciones sin ieee-data/manuf. La base completa,
-# cuando existe, se carga desde el sistema y tiene prioridad.
+# Fallback OUI table for installations without ieee-data/manuf. The full system
+# database is loaded when present and takes precedence.
 OUI_FALLBACK = {
     "00000C": "Cisco Systems, Inc.",
     "000C29": "VMware, Inc.",
@@ -72,11 +72,11 @@ _IFACE_RE = re.compile(r"^[A-Za-z0-9_.:-]+$")
 
 
 # ---------------------------------------------------------------------------
-# Utilidades de red / presentación
+# Network / formatting utilities
 # ---------------------------------------------------------------------------
 
 def normalize_mac(value) -> str:
-    """Devuelve una MAC en formato AA:BB:CC:DD:EE:FF o ``""`` si no es válida."""
+    """Returns a MAC formatted as AA:BB:CC:DD:EE:FF or ``""`` if invalid."""
     text = str(value or "").strip()
     if not _MAC_RE.match(text):
         return ""
@@ -97,32 +97,32 @@ def _first_octet(bssid) -> int | None:
 
 
 def is_locally_administered(bssid) -> bool:
-    """True si el bit U/L de la MAC está activo (MAC administrada localmente)."""
+    """True if the MAC U/L bit is set (locally administered MAC)."""
     octet = _first_octet(bssid)
     return bool(octet is not None and octet & 0x02)
 
 
 def is_multicast(bssid) -> bool:
-    """True si el bit multicast de la MAC está activo (BSSID inválido para un AP)."""
+    """True if the MAC multicast bit is set (invalid BSSID for an AP)."""
     octet = _first_octet(bssid)
     return bool(octet is not None and octet & 0x01)
 
 
 def channel_to_band(channel) -> str:
-    """Convierte un canal 802.11 en una etiqueta de banda legible."""
+    """Converts an 802.11 channel number into a human-readable band label."""
     try:
         ch = int(str(channel).strip())
     except (TypeError, ValueError):
-        return "Desconocida"
+        return "Unknown"
     if 1 <= ch <= 14:
         return "2.4 GHz"
     if 32 <= ch <= 196:
         return "5 GHz"
-    return "Desconocida"
+    return "Unknown"
 
 
 def dbm_to_quality(dbm) -> int | None:
-    """Convierte dBm a porcentaje aproximado de calidad (0-100)."""
+    """Converts dBm to an approximate quality percentage (0-100)."""
     if dbm is None:
         return None
     try:
@@ -135,13 +135,13 @@ def dbm_to_quality(dbm) -> int | None:
 
 
 def format_security(privacy, cipher, auth) -> str:
-    """Resume privacidad, cifrado y autenticación en una etiqueta legible."""
+    """Summarizes privacy, cipher, and authentication into a readable label."""
     privacy = str(privacy or "").strip()
     cipher = str(cipher or "").strip()
     auth = str(auth or "").strip()
 
     if not privacy or privacy.upper() in {"OPN", "OPEN"}:
-        return "Abierta"
+        return "Open"
 
     parts = [privacy]
     if cipher and cipher.upper() not in {"N/A", "-"} and cipher.lower() != privacy.lower():
@@ -152,14 +152,14 @@ def format_security(privacy, cipher, auth) -> str:
 
 
 def honeypot_level(score: int) -> str:
-    """Nivel cualitativo del score de honeypot."""
+    """Qualitative label for the honeypot heuristic score."""
     if score >= 75:
-        return "Muy alto"
+        return "Very High"
     if score >= 50:
-        return "Alto"
+        return "High"
     if score >= 25:
-        return "Medio"
-    return "Bajo"
+        return "Medium"
+    return "Low"
 
 
 def _to_int(value, default=0) -> int:
@@ -183,19 +183,19 @@ def _to_int_or_none(value):
 
 
 # ---------------------------------------------------------------------------
-# Parser CSV de airodump-ng
+# airodump-ng CSV parser
 # ---------------------------------------------------------------------------
 
 def parse_airodump_csv(csv_path: str):
     """
-    Parsea un CSV de airodump-ng y retorna ``(access_points, stations)``.
+    Parses an airodump-ng CSV file and returns ``(access_points, stations)``.
 
-    El parser tolera:
-    - ESSID con comas (gracias a csv.reader).
-    - SSID oculto/vacío (se normaliza a ``<Oculta>``).
-    - ``PWR`` igual a -1 (se conserva como -1; el enriquecimiento lo vuelve None).
-    - Filas malformadas o secciones incompletas.
-    - Archivos inexistentes (retorna listas vacías).
+    The parser handles:
+    - ESSIDs containing commas (via csv.reader).
+    - Hidden/empty SSIDs (normalized to ``<Hidden>``).
+    - ``PWR`` equal to -1 (preserved as -1; enrichment converts it to None).
+    - Malformed rows or incomplete sections.
+    - Missing files (returns empty lists).
     """
     aps = []
     stations = []
@@ -278,12 +278,12 @@ def parse_airodump_csv(csv_path: str):
 
 
 # ---------------------------------------------------------------------------
-# OUI / fabricante
+# OUI / vendor lookup
 # ---------------------------------------------------------------------------
 
 @lru_cache(maxsize=1)
 def load_oui_db():
-    """Carga la base OUI local. Si no existe, usa el diccionario de respaldo."""
+    """Loads the local OUI database. Falls back to the built-in dict if absent."""
     database = dict(OUI_FALLBACK)
 
     for path in OUI_PATHS:
@@ -308,14 +308,14 @@ def load_oui_db():
 
 
 def lookup_vendor(bssid) -> str:
-    """Retorna el fabricante asociado al OUI del BSSID."""
+    """Returns the vendor associated with the BSSID's OUI."""
     normalized = normalize_mac(bssid)
     if not normalized:
-        return "Desconocido"
+        return "Unknown"
     if is_locally_administered(normalized):
-        return "Localmente administrado"
+        return "Locally administered"
     oui = normalized.replace(":", "")[:6].upper()
-    return load_oui_db().get(oui, "Desconocido")
+    return load_oui_db().get(oui, "Unknown")
 
 
 # ---------------------------------------------------------------------------
@@ -324,11 +324,11 @@ def lookup_vendor(bssid) -> str:
 
 def score_honeypot(ap: dict, all_aps=None):
     """
-    Calcula un score heurístico 0-100 y una lista de motivos.
+    Computes a 0-100 heuristic score and a list of indicators.
 
-    No emite un veredicto definitivo: solo señala indicios que el operador debe
-    correlacionar. Las reglas son deliberadamente conservadoras para evitar
-    falsos positivos en redes domésticas o dual-band normales.
+    Does not issue a definitive verdict: it only flags clues for the operator
+    to correlate. Rules are deliberately conservative to avoid false positives
+    on standard home or dual-band networks.
     """
     all_aps = all_aps or []
     score = 0
@@ -347,13 +347,13 @@ def score_honeypot(ap: dict, all_aps=None):
 
     if is_multicast(bssid):
         score += 30
-        reasons.append("BSSID multicast: no corresponde a un AP físico real.")
+        reasons.append("Multicast BSSID: does not correspond to a real physical AP.")
     if is_locally_administered(bssid):
         score += 30
-        reasons.append("BSSID con MAC localmente administrada (posible suplantación).")
+        reasons.append("Locally administered MAC BSSID (possible spoofing).")
 
-    # Comparaciones contra el resto del vecindario. Un mismo SSID en 2.4 y 5 GHz
-    # con igual seguridad y fabricante es normal y no penaliza.
+    # Compare against neighboring APs. The same SSID on 2.4 and 5 GHz with
+    # identical security and vendor is normal and not penalized.
     if essid and essid != HIDDEN_SSID:
         same_ssid = [
             other for other in all_aps
@@ -367,33 +367,33 @@ def score_honeypot(ap: dict, all_aps=None):
             }
             if other_securities and security not in other_securities:
                 score += 20
-                reasons.append("SSID repetido con configuraciones de seguridad distintas.")
+                reasons.append("Duplicate SSID with differing security configurations.")
             elif len(other_securities) > 1:
                 score += 20
-                reasons.append("SSID repetido con configuraciones de seguridad distintas.")
+                reasons.append("Duplicate SSID with differing security configurations.")
 
             other_vendors = {
                 lookup_vendor(other.get("bssid")) for other in same_ssid
             }
-            known_other_vendors = {v for v in other_vendors if v != "Desconocido"}
+            known_other_vendors = {v for v in other_vendors if v != "Unknown"}
             if (
-                vendor != "Desconocido"
+                vendor != "Unknown"
                 and known_other_vendors
                 and any(v != vendor for v in known_other_vendors)
             ):
                 score += 15
-                reasons.append("SSID repetido con fabricantes distintos.")
+                reasons.append("Duplicate SSID with different vendors.")
 
     if not privacy or privacy_upper in {"OPN", "OPEN"}:
         score += 10
-        reasons.append("Red abierta: no utiliza cifrado.")
+        reasons.append("Open network: no encryption used.")
     if "WEP" in privacy_upper or "WEP" in cipher.upper():
         score += 15
-        reasons.append("Cifrado WEP obsoleto y vulnerable.")
+        reasons.append("Obsolete and vulnerable WEP encryption.")
 
-    if vendor == "Desconocido":
+    if vendor == "Unknown":
         score += 5
-        reasons.append("Fabricante del AP no identificado por OUI.")
+        reasons.append("AP vendor not identified via OUI.")
 
     signal = ap.get("signal_dbm")
     if signal is None:
@@ -405,7 +405,7 @@ def score_honeypot(ap: dict, all_aps=None):
             signal = None
     if signal is not None and signal != -1 and signal > -35:
         score += 10
-        reasons.append("Señal inusualmente fuerte (> -35 dBm).")
+        reasons.append("Unusually strong signal (> -35 dBm).")
 
     score = max(0, min(100, score))
     return score, reasons
@@ -413,7 +413,7 @@ def score_honeypot(ap: dict, all_aps=None):
 
 def enrich_networks(aps, stations=None, interfaces=None):
     """
-    Convierte APs crudos del parser en el modelo enriquecido de la v1.
+    Converts raw parsed AP records into the enriched v1 data model.
     """
     stations = stations or []
 
@@ -435,7 +435,7 @@ def enrich_networks(aps, stations=None, interfaces=None):
             essid = HIDDEN_SSID
         channel = str(ap.get("channel") or "").strip()
         band = str(ap.get("band") or channel_to_band(channel))
-        if band == "Desconocida" and ap.get("scan_band") in BAND_LABELS:
+        if band == "Unknown" and ap.get("scan_band") in BAND_LABELS:
             band = BAND_LABELS[ap["scan_band"]]
 
         power = ap.get("power")
@@ -451,9 +451,9 @@ def enrich_networks(aps, stations=None, interfaces=None):
             "essid": essid,
             "bssid": bssid,
             "channel": channel,
-            "ch": channel,  # compatibilidad con las vistas existentes
+            "ch": channel,  # compatibility with existing views
             "band": band,
-            "banda": band.replace(" ", ""),  # compatibilidad con las vistas existentes
+            "band_short": band.replace(" ", ""),
             "signal_dbm": signal_dbm,
             "signal_quality": signal_quality,
             "privacy": str(ap.get("privacy") or "").strip(),
@@ -479,33 +479,33 @@ def enrich_networks(aps, stations=None, interfaces=None):
 
 
 # ---------------------------------------------------------------------------
-# Formato para UI / reportes
+# UI / report formatting
 # ---------------------------------------------------------------------------
 
 def _signal_text(net: dict) -> str:
     dbm = net.get("signal_dbm")
     quality = net.get("signal_quality")
     if dbm is None:
-        return "N/D"
+        return "N/A"
     if quality is None:
         return f"{dbm} dBm"
     return f"{dbm} dBm ({quality}%)"
 
 
 def format_network_line(net: dict) -> str:
-    """Línea compacta para listados de escritorio."""
+    """Compact single-line representation for desktop listings."""
     return (
         f"{net.get('essid', HIDDEN_SSID)} | CH {net.get('channel', '?')} | "
         f"{_signal_text(net)} | CL {net.get('clients_observed', 0)} | "
-        f"HP {net.get('honeypot_score', 0)} ({net.get('honeypot_level', 'Bajo')})"
+        f"HP {net.get('honeypot_score', 0)} ({net.get('honeypot_level', 'Low')})"
     )
 
 
 def format_network_compact(net: dict) -> str:
-    """Línea de dos renglones para la pantalla táctil de 320x240."""
+    """Two-line compact label for the 320x240 touchscreen."""
     essid = str(net.get("essid", HIDDEN_SSID))[:16]
     dbm = net.get("signal_dbm")
-    dbm_text = "N/D" if dbm is None else f"{dbm}dBm"
+    dbm_text = "N/A" if dbm is None else f"{dbm}dBm"
     return (
         f"{essid}  CH{net.get('channel', '?')}\n"
         f"{dbm_text}  CL:{net.get('clients_observed', 0)}  "
@@ -514,52 +514,52 @@ def format_network_compact(net: dict) -> str:
 
 
 def format_network_detail(net: dict) -> str:
-    """Detalle completo de una red para la vista táctil o de escritorio."""
+    """Full network detail block for touchscreen or desktop views."""
     reasons = net.get("honeypot_reasons") or []
-    reasons_text = "\n".join(f"  - {reason}" for reason in reasons) if reasons else "  - Sin indicios relevantes."
+    reasons_text = "\n".join(f"  - {reason}" for reason in reasons) if reasons else "  - No notable indicators."
     return (
         f"ESSID: {net.get('essid', HIDDEN_SSID)}\n"
         f"BSSID: {net.get('bssid', '')}\n"
-        f"Canal: {net.get('channel', '?')} | Banda: {net.get('band', 'Desconocida')}\n"
-        f"Señal: {_signal_text(net)}\n"
-        f"Seguridad: {net.get('security', 'Desconocida')}\n"
-        f"Cifrado: {net.get('cipher') or 'N/A'} | Autenticación: {net.get('auth') or 'N/A'}\n"
+        f"Channel: {net.get('channel', '?')} | Band: {net.get('band', 'Unknown')}\n"
+        f"Signal: {_signal_text(net)}\n"
+        f"Security: {net.get('security', 'Unknown')}\n"
+        f"Cipher: {net.get('cipher') or 'N/A'} | Auth: {net.get('auth') or 'N/A'}\n"
         f"Beacons: {net.get('beacons', 0)} | Data: {net.get('data', 0)} | IV: {net.get('iv', 0)}\n"
-        f"Clientes observados: {net.get('clients_observed', 0)}\n"
-        f"Fabricante: {net.get('vendor', 'Desconocido')}\n"
-        f"Honeypot: {net.get('honeypot_score', 0)}/100 ({net.get('honeypot_level', 'Bajo')})\n"
-        f"Motivos:\n{reasons_text}"
+        f"Observed clients: {net.get('clients_observed', 0)}\n"
+        f"Vendor: {net.get('vendor', 'Unknown')}\n"
+        f"Honeypot: {net.get('honeypot_score', 0)}/100 ({net.get('honeypot_level', 'Low')})\n"
+        f"Indicators:\n{reasons_text}"
     )
 
 
 def format_summary(summary: dict) -> str:
-    """Resumen breve para encabezados de UI."""
+    """Short summary line for UI headers."""
     return (
-        f"Redes: {summary.get('total_redes', 0)} | "
-        f"Abiertas: {summary.get('abiertas', 0)} | "
+        f"Networks: {summary.get('total_networks', 0)} | "
+        f"Open: {summary.get('open', 0)} | "
         f"WEP: {summary.get('wep', 0)} | "
         f"WPA2: {summary.get('wpa2', 0)} | "
         f"WPA3: {summary.get('wpa3', 0)} | "
-        f"Clientes: {summary.get('clientes_observados', 0)} | "
-        f"Score alto: {summary.get('score_alto', 0)}"
+        f"Clients: {summary.get('clients_observed', 0)} | "
+        f"High score: {summary.get('high_score', 0)}"
     )
 
 
 def build_summary(networks, interfaces=None, duration=0, stations=None):
-    """Construye el resumen que se guarda en el reporte y se muestra en UI."""
+    """Builds the summary stored in reports and displayed in the UI."""
     networks = networks or []
     stations = stations or []
     interfaces = interfaces or []
 
     summary = {
-        "total_redes": len(networks),
-        "abiertas": 0,
+        "total_networks": len(networks),
+        "open": 0,
         "wep": 0,
         "wpa2": 0,
         "wpa3": 0,
-        "otras": 0,
-        "score_alto": 0,
-        "clientes_observados": 0,
+        "other": 0,
+        "high_score": 0,
+        "clients_observed": 0,
         "interfaces": list(interfaces),
         "duration": duration,
         "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -574,8 +574,8 @@ def build_summary(networks, interfaces=None, duration=0, stations=None):
 
     for net in networks:
         security = str(net.get("security") or "").upper()
-        if security == "ABIERTA":
-            summary["abiertas"] += 1
+        if security == "OPEN":
+            summary["open"] += 1
         elif "WEP" in security:
             summary["wep"] += 1
         elif "WPA3" in security:
@@ -583,30 +583,30 @@ def build_summary(networks, interfaces=None, duration=0, stations=None):
         elif "WPA2" in security or "WPA" in security:
             summary["wpa2"] += 1
         else:
-            summary["otras"] += 1
+            summary["other"] += 1
 
         if int(net.get("honeypot_score") or 0) >= 50:
-            summary["score_alto"] += 1
+            summary["high_score"] += 1
 
     if unique_stations:
-        summary["clientes_observados"] = len(unique_stations)
+        summary["clients_observed"] = len(unique_stations)
     else:
-        summary["clientes_observados"] = sum(
+        summary["clients_observed"] = sum(
             _to_int(net.get("clients_observed")) for net in networks
         )
     return summary
 
 
 # ---------------------------------------------------------------------------
-# Servicio
+# Service
 # ---------------------------------------------------------------------------
 
 class WiFiAuditService:
     """
-    Servicio de reconocimiento WiFi pasivo y generación de reportes.
+    Passive WiFi reconnaissance and report generation service.
 
-    ``wifi_service`` se usa únicamente para activar/restaurar modo monitor. Si se
-    omite (por ejemplo en tests), se asume que la interfaz ya está en monitor.
+    ``wifi_service`` is used solely to enable/restore monitor mode. If omitted
+    (e.g. in tests), the interface is assumed to already be in monitor mode.
     """
 
     def __init__(self, wifi_service=None, base_dir=None):
@@ -618,10 +618,10 @@ class WiFiAuditService:
         self._scan_done.set()
         self._cancel_requested = threading.Event()
 
-    # -- escaneo ---------------------------------------------------------
+    # -- scanning --------------------------------------------------------
 
     def scan_single(self, iface: str, duration: int = 20, band=None, on_output=None):
-        """Escanea una interfaz y guarda un reporte. Retorna un dict de resultado."""
+        """Scans a single interface and saves a report. Returns a result dict."""
         self._validate_iface(iface)
         duration = self._validate_duration(duration)
         band = self._normalize_band(band)
@@ -636,17 +636,17 @@ class WiFiAuditService:
         try:
             session_dir = self._new_session()
             if self.wifi_service is not None:
-                log(f"[*] Activando modo monitor en {iface}...")
+                log(f"[*] Enabling monitor mode on {iface}...")
                 mon = self.wifi_service.enable_monitor_mode(iface)
                 monitor_enabled = True
 
-            log(f"[*] Escaneando {duration}s en {mon} (banda: {BAND_LABELS.get(band, 'auto')})...")
+            log(f"[*] Scanning {duration}s on {mon} (band: {BAND_LABELS.get(band, 'auto')})...")
             prefix = self._run_airodump(mon, duration, band)
             if self._cancel_requested.is_set():
-                raise RuntimeError("Reconocimiento cancelado.")
+                raise RuntimeError("Reconnaissance cancelled.")
             csv_path = f"{prefix}-01.csv"
             if not os.path.exists(csv_path):
-                raise RuntimeError("airodump-ng no generó el archivo CSV esperado.")
+                raise RuntimeError("airodump-ng did not generate the expected CSV file.")
 
             aps, stations = parse_airodump_csv(csv_path)
             for ap in aps:
@@ -656,7 +656,7 @@ class WiFiAuditService:
             summary = build_summary(networks, [iface], duration, stations)
             self.save_report(networks, summary, session_dir=session_dir)
 
-            log(f"[+] {len(networks)} redes detectadas. Reporte: {session_dir}")
+            log(f"[+] {len(networks)} networks detected. Report: {session_dir}")
             return {
                 "networks": networks,
                 "summary": summary,
@@ -665,13 +665,13 @@ class WiFiAuditService:
                 "duration": duration,
             }
         except Exception as exc:
-            log(f"[!] Error en reconocimiento WiFi: {exc}")
+            log(f"[!] WiFi reconnaissance error: {exc}")
             raise
         finally:
             if prefix:
                 self._cleanup_prefix(prefix)
             if monitor_enabled:
-                log(f"[*] Restaurando interfaz {mon}...")
+                log(f"[*] Restoring interface {mon}...")
                 try:
                     self.wifi_service.disable_monitor_mode(mon)
                 except Exception:
@@ -679,15 +679,15 @@ class WiFiAuditService:
             self._scan_done.set()
 
     def scan_dual(self, iface_2g: str, iface_5g: str, duration: int = 20, on_output=None):
-        """Escanea 2.4 GHz y 5 GHz en paralelo con dos interfaces y guarda un reporte."""
+        """Scans 2.4 GHz and 5 GHz in parallel using two interfaces and saves a report."""
         self._validate_iface(iface_2g)
         self._validate_iface(iface_5g)
         if iface_2g == iface_5g:
-            raise ValueError("Seleccione dos interfaces distintas para dual-band.")
+            raise ValueError("Select two different interfaces for dual-band.")
         if self.interfaces_share_phy(iface_2g, iface_5g):
             raise ValueError(
-                "Las dos interfaces comparten el mismo phy. Use dos adaptadores "
-                "independientes (por ejemplo, la Wi-Fi onboard + un USB)."
+                "Both interfaces share the same phy. Use two independent "
+                "adapters (for example, onboard Wi-Fi + a USB adapter)."
             )
 
         duration = self._validate_duration(duration)
@@ -701,16 +701,16 @@ class WiFiAuditService:
         try:
             session_dir = self._new_session()
             if self.wifi_service is not None:
-                log(f"[*] Activando modo monitor en {iface_2g}...")
+                log(f"[*] Enabling monitor mode on {iface_2g}...")
                 monitors.append(self.wifi_service.enable_monitor_mode(iface_2g))
                 monitor_enabled.append(monitors[-1])
-                log(f"[*] Activando modo monitor en {iface_5g}...")
+                log(f"[*] Enabling monitor mode on {iface_5g}...")
                 monitors.append(self.wifi_service.enable_monitor_mode(iface_5g))
                 monitor_enabled.append(monitors[-1])
             else:
                 monitors = [iface_2g, iface_5g]
 
-            log(f"[*] Escaneando dual-band durante {duration}s...")
+            log(f"[*] Running dual-band scan for {duration}s...")
             errors = {}
 
             def run_band(key, mon, band):
@@ -735,15 +735,15 @@ class WiFiAuditService:
             thread_5g.join()
 
             if self._cancel_requested.is_set():
-                raise RuntimeError("Reconocimiento cancelado.")
+                raise RuntimeError("Reconnaissance cancelled.")
             if errors:
                 detail = "; ".join(str(exc) for exc in errors.values())
-                raise RuntimeError(f"Falló uno de los escaneos: {detail}")
+                raise RuntimeError(f"One of the scans failed: {detail}")
             if not any(
                 prefix and os.path.exists(f"{prefix}-01.csv")
                 for prefix in prefixes.values()
             ):
-                raise RuntimeError("airodump-ng no generó archivos CSV para dual-band.")
+                raise RuntimeError("airodump-ng did not generate CSV files for dual-band.")
 
             raw_aps = []
             all_stations = []
@@ -776,7 +776,7 @@ class WiFiAuditService:
             )
             self.save_report(networks, summary, session_dir=session_dir)
 
-            log(f"[+] {len(networks)} redes detectadas. Reporte: {session_dir}")
+            log(f"[+] {len(networks)} networks detected. Report: {session_dir}")
             return {
                 "networks": networks,
                 "summary": summary,
@@ -785,14 +785,14 @@ class WiFiAuditService:
                 "duration": duration,
             }
         except Exception as exc:
-            log(f"[!] Error en reconocimiento dual-band: {exc}")
+            log(f"[!] Dual-band reconnaissance error: {exc}")
             raise
         finally:
             for prefix in prefixes.values():
                 self._cleanup_prefix(prefix)
             if self.wifi_service is not None:
                 for mon in monitor_enabled:
-                    log(f"[*] Restaurando interfaz {mon}...")
+                    log(f"[*] Restoring interface {mon}...")
                     try:
                         self.wifi_service.disable_monitor_mode(mon)
                     except Exception:
@@ -800,7 +800,7 @@ class WiFiAuditService:
             self._scan_done.set()
 
     def stop_scan(self):
-        """Termina cualquier airodump-ng lanzado por este servicio."""
+        """Terminates any airodump-ng process launched by this service."""
         with self._lock:
             procs = list(self._procs)
         for proc in procs:
@@ -811,22 +811,22 @@ class WiFiAuditService:
                 pass
 
     def cancel_scan(self):
-        """Cancela el escaneo activo y termina airodump-ng."""
+        """Cancels the active scan and terminates airodump-ng."""
         self._cancel_requested.set()
         self.stop_scan()
 
     def wait_for_idle(self, timeout=15):
-        """Espera a que el escaneo activo termine y restaure las interfaces."""
+        """Waits for the active scan to finish and restore interfaces."""
         return self._scan_done.wait(timeout)
 
     def _begin_scan(self):
         self._cancel_requested.clear()
         self._scan_done.clear()
 
-    # -- reportes --------------------------------------------------------
+    # -- reports ---------------------------------------------------------
 
     def save_report(self, networks, summary=None, session_dir=None):
-        """Guarda redes.json, redes.csv y reporte.txt. Retorna la carpeta."""
+        """Saves networks.json, networks.csv, and report.txt. Returns the folder."""
         session_dir = session_dir or self._new_session()
         os.makedirs(session_dir, exist_ok=True)
         summary = summary or build_summary(networks)
@@ -835,11 +835,11 @@ class WiFiAuditService:
             "metadata": summary,
             "networks": networks,
         }
-        json_path = os.path.join(session_dir, "redes.json")
+        json_path = os.path.join(session_dir, "networks.json")
         with open(json_path, "w", encoding="utf-8") as handle:
             json.dump(payload, handle, ensure_ascii=False, indent=2)
 
-        csv_path = os.path.join(session_dir, "redes.csv")
+        csv_path = os.path.join(session_dir, "networks.csv")
         fieldnames = [
             "essid", "bssid", "channel", "band", "signal_dbm", "signal_quality",
             "security", "privacy", "cipher", "auth", "beacons", "data", "iv",
@@ -854,15 +854,15 @@ class WiFiAuditService:
                 row["honeypot_reasons"] = " | ".join(net.get("honeypot_reasons") or [])
                 writer.writerow(row)
 
-        txt_path = os.path.join(session_dir, "reporte.txt")
+        txt_path = os.path.join(session_dir, "report.txt")
         with open(txt_path, "w", encoding="utf-8") as handle:
-            handle.write("DRAGONFLY - RECONOCIMIENTO WIFI (v1)\n")
+            handle.write("DRAGONFLY - WIFI RECONNAISSANCE (v1)\n")
             handle.write("=" * 48 + "\n")
             handle.write(format_summary(summary) + "\n")
             handle.write(f"Interfaces: {', '.join(summary.get('interfaces', []))}\n")
-            handle.write(f"Fecha: {summary.get('timestamp', '')}\n")
-            handle.write("Score de honeypot heurístico; no es un veredicto definitivo.\n")
-            handle.write("Data e IV comparten el contador # IV del CSV de airodump-ng.\n\n")
+            handle.write(f"Date: {summary.get('timestamp', '')}\n")
+            handle.write("Heuristic honeypot score; not a definitive verdict.\n")
+            handle.write("Data and IV share the # IV counter from airodump-ng's CSV.\n\n")
             for index, net in enumerate(networks, start=1):
                 handle.write(f"[{index}] {format_network_line(net)}\n")
                 handle.write(format_network_detail(net) + "\n\n")
@@ -872,8 +872,8 @@ class WiFiAuditService:
     def list_sessions(self):
         return SessionManager.list_sessions(self.base_dir)
 
-    def read_report(self, session_name, filename="redes.json"):
-        """Lee un archivo de reporte dentro de una sesión concreta."""
+    def read_report(self, session_name, filename="networks.json"):
+        """Reads a report file from a specific session."""
         safe_session = os.path.basename(str(session_name))
         safe_filename = os.path.basename(str(filename))
         path = os.path.join(self.base_dir, safe_session, safe_filename)
@@ -924,7 +924,7 @@ class WiFiAuditService:
 
     @staticmethod
     def _merge_raw_aps(aps):
-        """Fusiona APs duplicados usando (BSSID, banda), conservando la mejor señal."""
+        """Merges duplicate APs by (BSSID, band), keeping the strongest signal."""
         merged = {}
         for ap in aps:
             bssid = normalize_mac(ap.get("bssid"))
@@ -954,7 +954,7 @@ class WiFiAuditService:
 
     @staticmethod
     def _merge_stations(stations):
-        """Elimina estaciones duplicadas por (MAC, BSSID) entre dos capturas."""
+        """Deduplicates stations by (MAC, BSSID) across two captures."""
         merged = {}
         for station in stations:
             station_mac = normalize_mac(station.get("station_mac"))
@@ -979,16 +979,16 @@ class WiFiAuditService:
     def _validate_iface(iface):
         text = str(iface or "")
         if not text or text.startswith("-") or not _IFACE_RE.match(text):
-            raise ValueError(f"Interfaz inválida: {iface!r}")
+            raise ValueError(f"Invalid interface: {iface!r}")
 
     @staticmethod
     def _validate_duration(duration):
         try:
             value = int(duration)
         except (TypeError, ValueError):
-            raise ValueError("La duración debe ser un número entero de segundos.")
+            raise ValueError("Duration must be an integer number of seconds.")
         if not 5 <= value <= 120:
-            raise ValueError("La duración debe estar entre 5 y 120 segundos.")
+            raise ValueError("Duration must be between 5 and 120 seconds.")
         return value
 
     @staticmethod
@@ -1000,11 +1000,11 @@ class WiFiAuditService:
             return "2.4"
         if normalized in {"5", "5ghz", "5 ghz", "a"}:
             return "5"
-        raise ValueError("Banda inválida. Use '2.4', '5' o None/auto.")
+        raise ValueError("Invalid band. Use '2.4', '5', or None/auto.")
 
     @staticmethod
     def interfaces_share_phy(iface1, iface2):
-        """Intenta determinar si dos interfaces pertenecen al mismo phy."""
+        """Determines whether two interfaces belong to the same phy."""
         try:
             result = safe_run(
                 ["iw", "dev"],

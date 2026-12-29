@@ -1,6 +1,6 @@
 """
-dragonfly/core/hardware.py - Utilidades de detección de hardware y red.
-Identifica adaptadores de red, módulos inalámbricos, bluetooth, puertos serie y perfil SBC.
+dragonfly/core/hardware.py - Hardware and network detection utilities.
+Identifies network adapters, wireless modules, Bluetooth, serial ports, and SBC profile.
 """
 
 import os
@@ -12,7 +12,7 @@ from dragonfly.core.subprocess_utils import safe_check_output
 
 def get_network_interfaces():
     """
-    Retorna la lista ordenada de interfaces de red activas en el sistema excluyendo loopback.
+    Returns the sorted list of active network interfaces on the system, excluding loopback.
     """
     try:
         return sorted([i for i in os.listdir('/sys/class/net/') if i != "lo"])
@@ -22,7 +22,7 @@ def get_network_interfaces():
 
 def get_wifi_interfaces():
     """
-    Retorna las interfaces de red que son exclusivamente adaptadores inalámbricos.
+    Returns network interfaces that are exclusively wireless adapters.
     """
     wifi_ifaces = []
     for iface in get_network_interfaces():
@@ -33,7 +33,7 @@ def get_wifi_interfaces():
 
 def get_local_ip():
     """
-    Detecta automáticamente la IP local activa en la red. Retorna 127.0.0.1 si no hay conexión.
+    Automatically detects the active local IP address. Returns 127.0.0.1 if offline.
     """
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -47,13 +47,13 @@ def get_local_ip():
 
 def get_bluetooth_interfaces():
     """
-    Retorna las interfaces Bluetooth detectadas en el sistema (ej. ['hci0']).
+    Returns Bluetooth interfaces detected on the system (e.g., ['hci0']).
     """
     try:
-        salida = safe_check_output("hciconfig", shell=True, text=True, stderr=subprocess.DEVNULL)
-        return [linea.split(":")[0].strip() for linea in salida.splitlines() if linea.startswith("hci")]
+        output = safe_check_output("hciconfig", shell=True, text=True, stderr=subprocess.DEVNULL)
+        return [line.split(":")[0].strip() for line in output.splitlines() if line.startswith("hci")]
     except Exception:
-        # Fallback a sysfs
+        # Fallback to sysfs
         try:
             return sorted(os.listdir('/sys/class/bluetooth/'))
         except Exception:
@@ -62,7 +62,7 @@ def get_bluetooth_interfaces():
 
 def detect_serial_port(candidate_patterns=None):
     """
-    Autodetecta el puerto serie conectado a adaptadores USB-Serie o ESP32.
+    Auto-detects the serial port connected to USB-Serial adapters or ESP32 boards.
     """
     if candidate_patterns is None:
         candidate_patterns = ['/dev/ttyACM*', '/dev/ttyUSB*']
@@ -76,8 +76,8 @@ def detect_serial_port(candidate_patterns=None):
 
 def detect_gadget_interface():
     """
-    Busca la interfaz de red que actúa como gadget USB (RNDIS/ECM).
-    Verifica que sea Ethernet (tipo 1) y pertenezca al subsistema gadget.
+    Finds the network interface acting as a USB gadget (RNDIS/ECM).
+    Verifies it is Ethernet (type 1) and belongs to the gadget subsystem.
     """
     try:
         for iface in os.listdir('/sys/class/net/'):
@@ -113,7 +113,7 @@ def detect_gadget_interface():
 
 def is_raspberry_pi():
     """
-    Verifica si el entorno de ejecución actual es una Raspberry Pi.
+    Checks whether the current execution environment is a Raspberry Pi.
     """
     model_path = "/proc/device-tree/model"
     if os.path.exists(model_path):

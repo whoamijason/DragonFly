@@ -1,6 +1,6 @@
 """
-dragonfly/ui/raspi/app.py - Ventana raíz y controlador de la edición Raspberry Pi (Tkinter).
-Diseñado específicamente para pantalla TFT de 320x240 táctil (GPIO/SPI) en Raspberry Pi OS Lite.
+dragonfly/ui/raspi/app.py - Root window and controller for the Raspberry Pi edition (Tkinter).
+Designed specifically for a 320x240 TFT touchscreen (GPIO/SPI) on Raspberry Pi OS Lite.
 """
 
 import gc
@@ -10,16 +10,16 @@ import tkinter as tk
 from tkinter import ttk
 from dragonfly.services import ServiceContainer
 from dragonfly.ui.raspi.theme import (
-    COLOR_FONDO_PRINCIPAL,
-    COLOR_FONDO_BASE,
-    COLOR_TEXTO_TERMINAL,
-    COLOR_BOTON_GRIS,
-    COLOR_BOTON_GRIS_HOVER,
+    COLOR_BG_MAIN,
+    COLOR_BG_BASE,
+    COLOR_TEXT_TERMINAL,
+    COLOR_BTN_GRAY,
+    COLOR_BTN_GRAY_HOVER,
     setup_ttk_styles
 )
-from dragonfly.ui.raspi.widgets import crear_statusbar
+from dragonfly.ui.raspi.widgets import create_statusbar
 from dragonfly.ui.raspi.views import (
-    InicioView,
+    HomeView,
     ReconView,
     MacView,
     WiFiView,
@@ -33,7 +33,7 @@ from dragonfly.ui.raspi.views import (
 
 class RaspiApp(tk.Tk):
     """
-    Aplicación principal para Raspberry Pi Zero 2 WH optimizada para pantalla táctil de 320x240.
+    Main application for Raspberry Pi Zero 2 WH optimized for a 320x240 touchscreen.
     """
 
     def __init__(self):
@@ -45,13 +45,13 @@ class RaspiApp(tk.Tk):
         screen_height = self.winfo_screenheight() or 240
         self.geometry(f"{screen_width}x{screen_height}")
         self.resizable(True, True)
-        self.configure(bg=COLOR_FONDO_PRINCIPAL)
+        self.configure(bg=COLOR_BG_MAIN)
 
-        # Configuración de estilos ttk clam
+        # Configure ttk clam styles
         self.style = setup_ttk_styles()
 
-        # Fullscreen Kiosco (elimina barra de título del OS, minimizar, maximizar y bordes)
-        def aplicar_kiosco():
+        # Fullscreen Kiosk (removes OS title bar, minimize, maximize, and borders)
+        def apply_kiosk():
             try:
                 self.attributes('-fullscreen', True)
                 self.attributes('-topmost', True)
@@ -63,27 +63,27 @@ class RaspiApp(tk.Tk):
             self.attributes('-fullscreen', True)
         except Exception:
             pass
-        self.after(500, aplicar_kiosco)
-        self.after(1500, aplicar_kiosco)
+        self.after(500, apply_kiosk)
+        self.after(1500, apply_kiosk)
 
-        # Tecla Escape para salir
+        # Escape key to exit
         self.bind("<Escape>", lambda event: self.destroy())
 
-        # Contenedor de servicios de backend compartidos
+        # Shared backend services container
         self.services = ServiceContainer()
 
-        # Barra de estado inferior HUD
-        self.statusbar_frame, self.lbl_ip, self.lbl_iface = crear_statusbar(self)
+        # Bottom HUD status bar
+        self.statusbar_frame, self.lbl_ip, self.lbl_iface = create_statusbar(self)
 
-        # Contenedor principal para vistas
-        self.main_frame = tk.Frame(self, bg=COLOR_FONDO_PRINCIPAL)
+        # Main container for views
+        self.main_frame = tk.Frame(self, bg=COLOR_BG_MAIN)
         self.main_frame.pack(fill='both', expand=True)
 
-        # Cola thread-safe para sincronización con hilos de fondo
+        # Thread-safe queue for synchronizing background threads
         self._ui_queue = queue.Queue()
         self.after(30, self._poll_ui_queue)
 
-        # Variables de búfer de consola táctil
+        # Touch console buffer variables
         self.console_frame = None
         self.console_textbox = None
         self.console_scrollbar = None
@@ -92,12 +92,12 @@ class RaspiApp(tk.Tk):
         self._console_after_id = None
         self._console_drag_start_y = 0
 
-        # Botón atrás
+        # Back button
         self.back_btn = None
 
-        # Instanciar vistas
+        # Instantiate views
         self.views = {
-            'inicio': InicioView(self),
+            'home': HomeView(self),
             'recon': ReconView(self),
             'mac': MacView(self),
             'wifi': WiFiView(self),
@@ -108,14 +108,14 @@ class RaspiApp(tk.Tk):
             'explorer': ExplorerView(self)
         }
 
-        # Actualizar HUD de estado en segundo plano
-        self._actualizar_hud()
+        # Update status HUD in the background
+        self._update_hud()
 
-        # Iniciar con animación de splash
-        self.views['inicio'].render_splash()
+        # Start with splash animation
+        self.views['home'].render_splash()
 
     def _poll_ui_queue(self):
-        """Procesa tareas pendientes encoladas desde hilos secundarios en el hilo principal de Tkinter."""
+        """Processes pending callbacks queued from worker threads on the main Tkinter thread."""
         try:
             while True:
                 callback = self._ui_queue.get_nowait()
@@ -128,8 +128,8 @@ class RaspiApp(tk.Tk):
         finally:
             self.after(30, self._poll_ui_queue)
 
-    def _actualizar_hud(self):
-        """Actualiza la IP activa en el HUD inferior."""
+    def _update_hud(self):
+        """Updates the active IP and interface in the bottom HUD."""
         try:
             ip = self.services.recon.get_auto_ip()
             self.lbl_ip.config(text=f" [NET] {ip}")
@@ -139,8 +139,8 @@ class RaspiApp(tk.Tk):
         except Exception:
             pass
 
-    def limpiar_main_frame(self):
-        """Limpia el contenido del main frame y fuerza recolección de basura."""
+    def clear_main_frame(self):
+        """Clears the main frame contents and triggers garbage collection."""
         if self._console_after_id:
             try:
                 self.after_cancel(self._console_after_id)
@@ -157,13 +157,13 @@ class RaspiApp(tk.Tk):
         self.console_textbox = None
         gc.collect()
 
-    def agregar_boton_atras(self, callback):
-        """Agrega botón Atrás en la esquina superior izquierda."""
-        self.back_btn = ttk.Button(self.main_frame, text="← Atrás", style='Gray.TButton', command=callback)
+    def add_back_button(self, callback):
+        """Adds a Back button to the top-left corner."""
+        self.back_btn = ttk.Button(self.main_frame, text="← Back", style='Gray.TButton', command=callback)
         self.back_btn.pack(anchor="nw", padx=2, pady=2)
 
-    def mostrar_consola(self, parent=None):
-        """Crea la consola táctil con buffer y scroll en el contenedor especificado."""
+    def show_console(self, parent=None):
+        """Creates the buffered, scrollable touch console inside the specified container."""
         if parent is None:
             parent = self.main_frame
 
@@ -180,7 +180,7 @@ class RaspiApp(tk.Tk):
             self.console_frame,
             height=4,
             bg='#050505',
-            fg=COLOR_TEXTO_TERMINAL,
+            fg=COLOR_TEXT_TERMINAL,
             font=('Courier', 8, 'bold'),
             state='disabled',
             highlightthickness=0,
@@ -213,19 +213,19 @@ class RaspiApp(tk.Tk):
                 self.console_textbox.yview_scroll(fraction, "units")
             self._console_drag_start_y = event.y
 
-    def escribir_consola(self, texto: str):
-        """Agrega texto al buffer de forma thread-safe y programa un volcado por lotes."""
+    def write_console(self, text: str):
+        """Appends text to the buffer in a thread-safe way and schedules a batch flush."""
         if threading.current_thread() is not threading.main_thread():
-            self._ui_queue.put(lambda: self.escribir_consola(texto))
+            self._ui_queue.put(lambda: self.write_console(text))
             return
 
-        self.console_buffer.append(texto)
+        self.console_buffer.append(text)
         if not self.console_pending:
             self.console_pending = True
             self._console_after_id = self.after(500, self._flush_console)
 
     def _flush_console(self):
-        """Vuelca las líneas del buffer a la caja de texto."""
+        """Flushes buffered lines into the console text widget."""
         self.console_pending = False
         self._console_after_id = None
         if not self.console_textbox or not self.console_textbox.winfo_exists():
@@ -242,7 +242,7 @@ class RaspiApp(tk.Tk):
 
 
 def run_raspi_app():
-    """Punto de arranque de la aplicación para Raspberry Pi."""
+    """Entry point for the Raspberry Pi application."""
     app = RaspiApp()
     app.mainloop()
 

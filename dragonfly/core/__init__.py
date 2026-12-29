@@ -1,6 +1,6 @@
 """
-dragonfly/core - Núcleo de bajo nivel de DragonFly.
-Proporciona ejecutor de comandos asíncronos, gestión de procesos, hardware y sesiones.
+dragonfly/core - Low-level core layer of DragonFly.
+Provides asynchronous command execution, process management, hardware utilities, and session storage.
 """
 
 from dragonfly.core.executor import CommandExecutor

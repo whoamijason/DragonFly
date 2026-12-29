@@ -1,5 +1,5 @@
 """
-dragonfly/ui/desktop - Interfaz gráfica para estaciones de trabajo Linux con CustomTkinter.
+dragonfly/ui/desktop - Graphical interface for Linux workstations using CustomTkinter.
 """
 
 from dragonfly.ui.desktop.app import DesktopApp, run_desktop_app

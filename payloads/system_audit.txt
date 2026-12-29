@@ -1,0 +1,15 @@
+REM System Audit Payload
+GUI
+DELAY 1000
+STRING terminal
+ENTER
+REM Wait for the terminal prompt to finish loading
+DELAY 2000
+STRING echo "--- USER REPORT ---" && whoami
+ENTER
+DELAY 500
+STRING echo "--- OPERATING SYSTEM ---" && uname -a
+ENTER
+DELAY 500
+STRING echo "--- UPTIME ---" && uptime
+ENTER

@@ -5,8 +5,9 @@ import time
 import glob
 import os
 
+
 class BLEGadget:
-    """Encapsula la conexión serie con el gadget BLE (ESP32). Soporta reconexión segura y hot-plugging."""
+    """Encapsulates the serial connection with the BLE/NRF24 gadget (ESP32). Supports safe reconnection and hot-plugging."""
     _CANDIDATE_PATTERNS = ['/dev/ttyUSB*', '/dev/ttyACM*']
 
     def __init__(self, baudrate=115200, timeout=2):
@@ -21,7 +22,7 @@ class BLEGadget:
         self.connect()
 
     def _handle_disconnect(self):
-        """Limpia el estado y cierra el puerto fantasma de forma segura."""
+        """Cleans up state and safely closes any stale serial port."""
         self._available = False
         if self._ser:
             try:
@@ -32,8 +33,8 @@ class BLEGadget:
 
     def _auto_detect_port(self, retries=4, delay=0.35):
         """
-        Escanea puertos serie con reintentos para tolerar el retardo de enumeración
-        del kernel (udev) cuando el ESP32 se conecta en caliente.
+        Scans serial ports with retries to tolerate kernel (udev) enumeration
+        delay when the ESP32 is hot-plugged.
         """
         candidate_hints = [
             'cp210', 'ch340', 'ch341', 'ch910', 'usb2.0-serial', 'usb serial',
@@ -42,7 +43,7 @@ class BLEGadget:
         ]
 
         for attempt in range(retries):
-            # 1. Búsqueda por descriptores USB mediante comports()
+            # 1. Search by USB descriptors via comports()
             try:
                 ports = list(serial.tools.list_ports.comports())
                 for p in ports:
@@ -53,7 +54,7 @@ class BLEGadget:
             except Exception:
                 pass
 
-            # 2. Búsqueda directa por patrones en /dev/
+            # 2. Direct search by device patterns in /dev/
             for pattern in self._CANDIDATE_PATTERNS:
                 candidates = sorted(glob.glob(pattern))
                 for cand in candidates:
@@ -67,14 +68,14 @@ class BLEGadget:
 
     def connect(self):
         """
-        Abre el puerto y sincroniza con el firmware (soporte hot-plug).
+        Opens the port and synchronizes with the firmware (hot-plug support).
 
-        Nota de oro: NO se declara "listo" por texto de arranque del ESP32
-        (spam del bootloader, mensajes de radios o pretty-details). El pulso
-        DTR/RTS al abrir el puerto reinicia el chip (~2.5-4.5 s de boot), por
-        lo que la única prueba válida de vida es una respuesta real a STATUS.
+        Golden rule: NEVER consider the device "ready" based on ESP32 boot text
+        (bootloader spam, radio banners, or pretty-details). The DTR/RTS pulse
+        when opening the port resets the chip (~2.5-4.5 s boot), so the only
+        valid proof of life is a real response to STATUS.
         """
-        self._handle_disconnect() # Limpieza previa garantizada
+        self._handle_disconnect()  # Guaranteed cleanup before reconnecting
         self._port = self._auto_detect_port(retries=4, delay=0.35)
         if not self._port:
             return False
@@ -83,7 +84,7 @@ class BLEGadget:
             self._ser = serial.Serial()
             self._ser.port = self._port
             self._ser.baudrate = self.baudrate
-            self._ser.timeout = 0.2  # Timeout corto no bloqueante para sondeo continuo
+            self._ser.timeout = 0.2  # Short non-blocking timeout for polling
             self._ser.write_timeout = 1
 
             self._ser.dtr = False
@@ -91,7 +92,7 @@ class BLEGadget:
 
             self._ser.open()
 
-            # Estabilización breve del canal UART tras apertura
+            # Brief UART stabilization delay after opening
             time.sleep(0.2)
             try:
                 self._ser.reset_input_buffer()
@@ -117,32 +118,32 @@ class BLEGadget:
 
     def _sync_with_firmware(self, window=7.0) -> bool:
         """
-        Ventana de sincronización estricta con el ESP32.
+        Strict synchronization window with the ESP32.
 
-        Consulta STATUS cada 400 ms e ignora TODO el spam de arranque
-        (ROM, 'VSPI/HSPI Started', printPrettyDetails, errores no fatales).
-        Solo aprueba como listo:
-          1. Una respuesta real 'JAMMING_*' (el firmware está en loop()).
-          2. 'Gadget listo' confirmado con un round-trip STATUS inmediato.
-        La ventana cubre el reinicio del ESP32 provocado por el pulso
-        DTR/RTS al abrir el puerto por primera vez.
+        Polls STATUS every 400 ms and ignores all boot spam (ROM logs,
+        'VSPI/HSPI Started', printPrettyDetails, non-fatal errors).
+        Only accepts the device as ready on:
+          1. A real 'JAMMING_*' response (firmware is inside loop()).
+          2. 'Gadget ready' (or legacy 'Gadget listo') confirmed by an
+             immediate STATUS round-trip.
+        The window covers the ESP32 reboot caused by the initial DTR/RTS pulse.
         """
         start = time.time()
         last_status_time = 0
-        listo_candidato = False
+        ready_candidate = False
 
         while time.time() - start < window:
             now = time.time()
 
-            # Emitir consulta STATUS periódicamente (o inmediata tras 'Gadget listo')
-            if listo_candidato or (now - last_status_time >= 0.4):
+            # Send STATUS query periodically (or immediately after ready banner)
+            if ready_candidate or (now - last_status_time >= 0.4):
                 try:
                     self._ser.write(b"STATUS\n")
                     self._ser.flush()
                 except Exception:
                     return False
                 last_status_time = now
-                listo_candidato = False
+                ready_candidate = False
 
             try:
                 line = self._ser.readline().decode(errors='ignore').strip()
@@ -152,60 +153,62 @@ class BLEGadget:
             if not line:
                 continue
 
-            # 1. Respuesta real del firmware: prueba de vida y de loop()
+            # 1. Real firmware response: proof of life and active loop()
             if line.startswith("JAMMING_"):
                 return True
 
-            # 2. Fin de setup(): candidato, pero exige verificación real
-            if "Gadget listo" in line:
-                listo_candidato = True
+            # 2. End of setup(): candidate, still requires STATUS verification
+            #    Accept both English and legacy Spanish firmware banners.
+            if "Gadget ready" in line or "Gadget listo" in line:
+                ready_candidate = True
                 continue
 
-            # 3. Cualquier otra línea (spam de arranque, ERROR no fatal):
-            #    ignorada a propósito; seguimos esperando una prueba real.
+            # 3. Any other line (boot spam, non-fatal ERROR):
+            #    intentionally ignored while waiting for real proof of life.
 
         return False
 
     def reconnect(self):
-        """Cierra conexión actual e intenta reconectar."""
+        """Closes the current connection and attempts to reconnect."""
         return self.connect()
 
     def is_available(self) -> bool:
-        """Verifica el estado del objeto y la existencia física del dispositivo."""
+        """Checks both object state and physical existence of the USB device."""
         try:
             if not (self._available and self._ser is not None and self._ser.is_open):
                 return False
-            # Magia para evitar bloqueos: verificar en el SO si el archivo USB existe
+            # Prevent hangs by checking if the USB device node still exists in the OS
             if self._port and not os.path.exists(self._port):
                 self._handle_disconnect()
                 return False
             return True
-        except:
+        except Exception:
             return False
 
     @property
     def is_connected(self) -> bool:
-        """Alias compatible para is_available."""
+        """Compatibility alias for is_available."""
         return self.is_available()
 
     @property
     def port(self) -> str:
-        """Retorna el puerto serie asignado al dispositivo."""
+        """Returns the serial port assigned to the device."""
         return self._port
 
     def _send_command(self, cmd: str):
         if not self.is_available():
-            raise RuntimeError("Gadget desconectado.")
+            raise RuntimeError("Gadget disconnected.")
         with self._lock:
             try:
                 self._ser.write((cmd + "\n").encode())
                 self._ser.flush()
             except (serial.SerialException, OSError) as e:
                 self._handle_disconnect()
-                raise RuntimeError(f"Desconexión abrupta del USB: {e}")
+                raise RuntimeError(f"Abrupt USB disconnection: {e}")
 
     def _read_line(self):
-        if not self.is_available(): return ""
+        if not self.is_available():
+            return ""
         try:
             line = self._ser.readline().decode(errors='ignore').strip()
         except (serial.SerialException, OSError):
@@ -214,7 +217,7 @@ class BLEGadget:
         return line
 
     def _flush_input(self):
-        """Descarta lecturas residuales (spam de arranque, respuestas viejas)."""
+        """Discards residual reads (boot spam, stale responses)."""
         if not self.is_available():
             return
         try:
@@ -232,8 +235,8 @@ class BLEGadget:
 
     def ping(self, timeout_secs=1.5) -> bool:
         """
-        Round-trip STATUS real: True solo si el firmware responde 'JAMMING_*'.
-        Verificación ligera de vida del enlace (para validar handles previos).
+        Real STATUS round-trip: True only if firmware replies 'JAMMING_*'.
+        Lightweight link liveness check (used to validate existing handles).
         """
         if not self.is_available():
             return False
@@ -265,11 +268,10 @@ class BLEGadget:
 
     def sweep_jam(self, module: int, duration_sec: int):
         """
-        Envía SWEEP_JAM y espera el ACK 'JAMMING_STARTED'.
+        Sends SWEEP_JAM and waits for the 'JAMMING_STARTED' ACK.
 
-        Reintenta una vez tras descartar residuos: cubre ACKs perdidos por
-        reinicios del ESP32 (picos de corriente al arrancar la RF/brownout)
-        o respuestas que quedaron en el búfer.
+        Retries once after flushing stale bytes: covers lost ACKs caused by
+        ESP32 resets (RF startup current spikes / brownout) or buffered data.
         """
         cmd = f"SWEEP_JAM {module} {duration_sec}"
         for _ in range(2):
@@ -284,7 +286,8 @@ class BLEGadget:
 
     def stop(self, module: int):
         try:
-            if not self.is_available(): return
+            if not self.is_available():
+                return
             if module in self._stop_events:
                 self._stop_events[module].set()
                 self._send_command(f"STOP {module}")
@@ -296,7 +299,7 @@ class BLEGadget:
             pass
 
     def status(self) -> str:
-        """Consulta STATUS esperando una respuesta 'JAMMING_*' real."""
+        """Queries STATUS expecting a real 'JAMMING_*' response."""
         try:
             self._flush_input()
             self._send_command("STATUS")
@@ -305,11 +308,12 @@ class BLEGadget:
                 line = self._read_line()
                 if line.startswith("JAMMING_"):
                     return line
-            return "ERROR: sin respuesta"
+            return "ERROR: no response"
         except RuntimeError:
-            return "ERROR: Gadget desconectado"
+            return "ERROR: Gadget disconnected"
 
     def close(self):
         self._available = False
-        for ev in list(self._stop_events.values()): ev.set()
+        for ev in list(self._stop_events.values()):
+            ev.set()
         self._handle_disconnect()

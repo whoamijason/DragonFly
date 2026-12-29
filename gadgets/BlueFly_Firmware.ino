@@ -22,18 +22,18 @@ SPIClass *hp = nullptr;   // HSPI → Core 1
 RF24 radio (22, 21, 16000000);   // VSPI  — Core 0
 RF24 radio1(16, 15, 16000000);   // HSPI  — Core 1
 
-// ── Estado de barrido — VSPI (Core 0) ────────────────────
+// ── Sweep state — VSPI (Core 0) ──────────────────────────
 static volatile byte ch0   = 45;
 static volatile byte flag0 = 0;
 
-// ── Estado de barrido — HSPI (Core 1) ────────────────────
+// ── Sweep state — HSPI (Core 1) ──────────────────────────
 static byte ch1   = 60;
 static byte flag1 = 0;
 
 // ── Control ───────────────────────────────────────────────
 ezButton toggleSwitch(33);
 
-volatile bool jamming_enabled = false; // leído por ambos cores
+volatile bool jamming_enabled = false; // read by both cores
 unsigned long stop_time       = 0;
 bool          has_duration    = false;
 String        serial_buffer   = "";
@@ -77,24 +77,24 @@ void updateOLED() {
   if (jamming_enabled) {
     if (oled_blink) display.fillCircle(57, 53, 3, WHITE);
     else            display.drawCircle(57, 53, 3, WHITE);
-    display.setCursor(64, 49); display.print("Iniciado");
+    display.setCursor(64, 49); display.print("Started");
   } else {
     display.drawCircle(57, 53, 3, WHITE);
-    display.setCursor(64, 49); display.print("Detenido");
+    display.setCursor(64, 49); display.print("Stopped");
   }
   display.display();
 }
 
 
 // ═════════════════════════════════════════════════════════
-//  CONFIGURACIÓN DE RADIO
+//  RADIO CONFIGURATION
 // ═════════════════════════════════════════════════════════
 void configureRadio(RF24 &r) {
   r.setAutoAck(false);
   r.stopListening();
   r.setRetries(0, 0);
-  r.setPayloadSize(5);     
-  r.setAddressWidth(3);         
+  r.setPayloadSize(5);
+  r.setAddressWidth(3);
   r.setPALevel(RF24_PA_MAX, true);
   r.setDataRate(RF24_2MBPS);
   r.setCRCLength(RF24_CRC_DISABLED);
@@ -102,11 +102,11 @@ void configureRadio(RF24 &r) {
 
 bool reinitRadios() {
   if (!radio.begin(sp)) {
-    Serial.println("ERROR: VSPI no inició");
+    Serial.println("ERROR: VSPI failed to start");
     return false;
   }
   if (!radio1.begin(hp)) {
-    Serial.println("ERROR: HSPI no inició");
+    Serial.println("ERROR: HSPI failed to start");
     return false;
   }
   configureRadio(radio);
@@ -116,7 +116,7 @@ bool reinitRadios() {
 
 
 // ═════════════════════════════════════════════════════════
-//  FUNCIONES DE JAMMING — VSPI  (ejecutadas en Core 0)
+//  JAMMING FUNCTIONS — VSPI  (running on Core 0)
 // ═════════════════════════════════════════════════════════
 inline void vspi_sweep() {
   if (flag0 == 0) { ch0 += 2; } else { ch0 -= 2; }
@@ -130,9 +130,9 @@ inline void vspi_random() {
 }
 
 // ═════════════════════════════════════════════════════════
-//  FUNCIONES DE JAMMING — HSPI  (ejecutadas en Core 1)
-//  Barrido complementario con paso +3 para cubrir la
-//  banda alta mientras VSPI cubre la baja.
+//  JAMMING FUNCTIONS — HSPI  (running on Core 1)
+//  Complementary sweep with +3 step to cover the high
+//  band while VSPI covers the low band.
 // ═════════════════════════════════════════════════════════
 inline void hspi_sweep() {
   if (flag1 == 0) { ch1 += 3; } else { ch1 -= 3; }
@@ -147,7 +147,7 @@ inline void hspi_random() {
 
 
 // ═════════════════════════════════════════════════════════
-//  CORE 0 — TAREA EXCLUSIVA DE JAMMING
+//  CORE 0 — DEDICATED JAMMING TASK
 // ═════════════════════════════════════════════════════════
 void jammingCore0(void *param) {
   uint32_t yieldCtr = 0;
@@ -158,7 +158,7 @@ void jammingCore0(void *param) {
 
       if (++yieldCtr >= 5000) {
         yieldCtr = 0;
-        vTaskDelay(1);  // 1 tick ≈ 1ms → el Idle Task corre y alimenta el WDT
+        vTaskDelay(1);  // 1 tick ≈ 1ms → Idle Task runs and feeds the WDT
       }
     } else {
       vTaskDelay(pdMS_TO_TICKS(5));
@@ -173,18 +173,18 @@ void jammingCore0(void *param) {
 void start_jamming() {
   if (jamming_enabled) return;
 
-  // reinit completo antes de cada inicio
+  // Full reinit before every start
   if (!reinitRadios()) return;
 
-  // reset canales
+  // Reset channels
   ch0 = 45; flag0 = 0;
   ch1 = 60; flag1 = 0;
 
-  // startConstCarrier() UNA sola vez por radio.
+  // Call startConstCarrier() ONCE per radio.
   radio.startConstCarrier(RF24_PA_MAX, ch0);
   radio1.startConstCarrier(RF24_PA_MAX, ch1);
 
-  jamming_enabled = true;   // Core 0 arranca en su próxima iteración
+  jamming_enabled = true;   // Core 0 starts on its next iteration
   Serial.println("JAMMING_STARTED");
 }
 
@@ -192,19 +192,19 @@ void stop_jamming() {
   if (!jamming_enabled) return;
 
   jamming_enabled = false;
-  // Dar tiempo a Core 0 para salir de su iteración actual.
-  // La iteración más larga (vspi_random) toma ~150 µs.
-  // 20 ms es más que suficiente.
+  // Give Core 0 time to finish its current iteration.
+  // The longest iteration (vspi_random) takes ~150 µs.
+  // 20 ms is more than enough.
   delay(20);
 
-  radio.stopConstCarrier();   // CE=LOW + powerDown + limpia CONT_WAVE/PLL_LOCK
+  radio.stopConstCarrier();   // CE=LOW + powerDown + clears CONT_WAVE/PLL_LOCK
   radio1.stopConstCarrier();
   has_duration = false;
   Serial.println("STOPPED");
 }
 
 // ═════════════════════════════════════════════════════════
-//  PROCESADO DE COMANDOS SERIE
+//  SERIAL COMMAND PROCESSING
 // ═════════════════════════════════════════════════════════
 void process_serial_command(String cmd) {
   cmd.trim();
@@ -224,7 +224,7 @@ void process_serial_command(String cmd) {
       }
       start_jamming();
     } else {
-      Serial.println("ERROR: uso -> SWEEP_JAM <modo> <segundos>");
+      Serial.println("ERROR: usage -> SWEEP_JAM <mode> <seconds>");
     }
   }
   else if (cmd.startsWith("STOP")) {
@@ -251,7 +251,7 @@ void process_serial_command(String cmd) {
 
 
 // ═════════════════════════════════════════════════════════
-//  INIT SPI
+//  SPI INIT
 // ═════════════════════════════════════════════════════════
 void initVSPI() {
   sp = new SPIClass(VSPI);
@@ -295,7 +295,7 @@ void setup() {
 
   Wire.begin(SDA_PIN, SCL_PIN);
   if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) {
-    Serial.println("ERROR: Fallo al iniciar OLED");
+    Serial.println("ERROR: Failed to initialize OLED");
   } else {
     display.clearDisplay();
     display.display();
@@ -305,30 +305,30 @@ void setup() {
   initVSPI();
   initHSPI();
 
-  // Crear tarea de jamming en Core 0 con prioridad alta
+  // Create high-priority jamming task on Core 0
   xTaskCreatePinnedToCore(
-    jammingCore0,         // función
-    "jam_core0",          // nombre
-    2048,                 // stack
-    NULL,                 // parámetro
-    configMAX_PRIORITIES - 1,  // prioridad máxima
+    jammingCore0,         // task function
+    "jam_core0",          // task name
+    2048,                 // stack size
+    NULL,                 // parameter
+    configMAX_PRIORITIES - 1,  // max priority
     &jammingTaskHandle,   // handle
     0                     // Core 0
   );
-  Serial.println("Gadget listo. Esperando comando SWEEP_JAM...");
+  Serial.println("Gadget ready. Waiting for SWEEP_JAM command...");
 }
 
 
 // ═════════════════════════════════════════════════════════
 //  LOOP — Core 1
 //  Serial + HSPI jamming + OLED
-//  No interfiere en absoluto con el jamming de Core 0.
+//  Does not interfere with Core 0 jamming at all.
 // ═════════════════════════════════════════════════════════
 void loop() {
-  // 1. Toggle switch (solo Core 1 llama loop())
+  // 1. Toggle switch (only Core 1 calls loop())
   toggleSwitch.loop();
 
-  // 2. Comandos serie
+  // 2. Serial commands
   while (Serial.available()) {
     char c = Serial.read();
     if (c == '\n') {
@@ -339,18 +339,18 @@ void loop() {
     }
   }
 
-  // 3. Auto-stop por duración
+  // 3. Duration-based auto-stop
   if (jamming_enabled && has_duration && millis() >= stop_time) {
     stop_jamming();
   }
 
-  // 4. HSPI — cobertura complementaria (Core 1)
+  // 4. HSPI — complementary coverage (Core 1)
   if (jamming_enabled) {
     if (toggleSwitch.getState() == HIGH) hspi_sweep();
     else                                 hspi_random();
   }
 
-  // 5. OLED cada 200 ms
+  // 5. OLED refresh every 200 ms
   if (millis() - oled_last_update > 200) {
     oled_last_update = millis();
     updateOLED();

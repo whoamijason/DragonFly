@@ -1,4 +1,4 @@
-REM Sube el volumen al 100% y abre YouTube
+REM Raises volume to 100% and opens YouTube
 DELAY 1000
 GUI r
 DELAY 500
@@ -9,7 +9,7 @@ GUI r
 DELAY 500
 STRING https://www.youtube.com/watch?v=dQw4w9WgXcQ
 ENTER
-REM 7 segundos para asegurar que el anuncio salte o el video cargue antes de la pantalla completa
+REM Wait 7 seconds for ads or video loading before going fullscreen
 DELAY 7000
-REM Toca la tecla F directamente (YouTube atajo para Fullscreen)
+REM Press F directly (YouTube fullscreen shortcut)
 f

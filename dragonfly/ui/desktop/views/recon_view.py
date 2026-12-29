@@ -1,42 +1,42 @@
 """
-dragonfly/ui/desktop/views/recon_view.py - Vista de reconocimiento e inteligencia con Nmap para Desktop.
+dragonfly/ui/desktop/views/recon_view.py - Reconnaissance and intelligence view using Nmap for Desktop.
 """
 
 import customtkinter as ctk
 from dragonfly.ui.desktop.views.base_view import BaseView
 from dragonfly.ui.desktop.theme import (
-    COLOR_BOTON_ROJO,
-    COLOR_BOTON_HOVER,
-    COLOR_BOTON_PELIGRO,
-    COLOR_BOTON_DESHABILITADO,
-    COLOR_BOTON_GRIS,
-    COLOR_BOTON_GRIS_HOVER
+    COLOR_BTN_RED,
+    COLOR_BTN_HOVER,
+    COLOR_BTN_DANGER,
+    COLOR_BTN_DISABLED,
+    COLOR_BTN_GRAY,
+    COLOR_BTN_GRAY_HOVER
 )
 from dragonfly.config import NMAP_PROFILES, BASE_DIR_NMAP
 
 
 class ReconView(BaseView):
     """
-    Vista interactiva para lanzar y monitorear escaneos Nmap.
+    Interactive view for launching and monitoring Nmap scans.
     """
 
     def __init__(self, app):
         super().__init__(app)
         self.target_ip_var = ctk.StringVar(value="127.0.0.1")
-        self.usar_rango_var = ctk.BooleanVar(value=False)
-        self.rango_cidr_var = ctk.StringVar(value="/24")
+        self.use_range_var = ctk.BooleanVar(value=False)
+        self.cidr_range_var = ctk.StringVar(value="/24")
         self.scan_buttons = []
-        self.btn_detener = None
+        self.btn_stop = None
 
     def render(self):
-        """Dibuja el panel de configuración de objetivos y los perfiles de Nmap."""
+        """Draws the target configuration panel and Nmap scan profiles."""
         self.clear_frame()
-        self.add_back_button(self.app.views['inicio'].render)
+        self.add_back_button(self.app.views['home'].render)
 
-        ctk.CTkLabel(self.main_frame, text="RECONOCIMIENTO E INTELIGENCIA (NMAP)",
+        ctk.CTkLabel(self.main_frame, text="RECONNAISSANCE & INTELLIGENCE (NMAP)",
                      font=ctk.CTkFont(size=20, weight="bold")).pack(pady=(10, 5))
 
-        # Configuración de Target
+        # Target configuration
         config_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
         config_frame.pack(fill="x", padx=20, pady=5)
 
@@ -44,100 +44,100 @@ class ReconView(BaseView):
         entry_target = ctk.CTkEntry(config_frame, textvariable=self.target_ip_var, width=150)
         entry_target.pack(side="left", padx=5)
 
-        chk_rango = ctk.CTkCheckBox(config_frame, text="Usar rango", variable=self.usar_rango_var)
-        chk_rango.pack(side="left", padx=10)
+        chk_range = ctk.CTkCheckBox(config_frame, text="Use range", variable=self.use_range_var)
+        chk_range.pack(side="left", padx=10)
 
         ctk.CTkOptionMenu(config_frame, values=["/24", "/16", "/8"],
-                          variable=self.rango_cidr_var, width=60).pack(side="left", padx=5)
+                          variable=self.cidr_range_var, width=60).pack(side="left", padx=5)
 
         ctk.CTkButton(
             config_frame,
-            text="Actualizar",
+            text="Update",
             width=80,
-            fg_color=COLOR_BOTON_ROJO,
+            fg_color=COLOR_BTN_RED,
             command=self._on_update_target
         ).pack(side="left", padx=10)
 
-        # Botones de perfiles Nmap
+        # Nmap profile buttons
         btn_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
         btn_frame.pack(fill="x", padx=15, pady=10)
         btn_frame.grid_columnconfigure((0, 1), weight=1)
 
         self.scan_buttons = []
-        for i, (nombre, _) in enumerate(NMAP_PROFILES):
+        for i, (name, _) in enumerate(NMAP_PROFILES):
             row = i // 2
             col = i % 2
             btn = ctk.CTkButton(
                 btn_frame,
-                text=nombre,
-                fg_color=COLOR_BOTON_ROJO,
-                hover_color=COLOR_BOTON_HOVER,
+                text=name,
+                fg_color=COLOR_BTN_RED,
+                hover_color=COLOR_BTN_HOVER,
                 command=lambda idx=i: self._on_execute_scan(idx)
             )
             btn.grid(row=row, column=col, padx=5, pady=5, sticky="ew")
-            self.scan_buttons.append({"widget": btn, "color": COLOR_BOTON_ROJO})
+            self.scan_buttons.append({"widget": btn, "color": COLOR_BTN_RED})
 
-        # Botón Detener
-        self.btn_detener = ctk.CTkButton(
+        # Stop button
+        self.btn_stop = ctk.CTkButton(
             self.main_frame,
-            text="DETENER ESCANEO",
-            fg_color=COLOR_BOTON_DESHABILITADO,
+            text="STOP SCAN",
+            fg_color=COLOR_BTN_DISABLED,
             state="disabled",
             command=self._on_stop_scan
         )
-        self.btn_detener.pack(pady=(10, 5))
+        self.btn_stop.pack(pady=(10, 5))
 
-        # Botón Explorar
-        btn_explorar = ctk.CTkButton(
+        # Browse button
+        btn_explore = ctk.CTkButton(
             self.main_frame,
-            text="EXPLORAR RESULTADOS GUARDADOS",
-            fg_color=COLOR_BOTON_GRIS,
-            hover_color=COLOR_BOTON_GRIS_HOVER,
+            text="BROWSE SAVED RESULTS",
+            fg_color=COLOR_BTN_GRAY,
+            hover_color=COLOR_BTN_GRAY_HOVER,
             height=40,
-            command=lambda: self.app.views['explorer'].show_sessions(BASE_DIR_NMAP, "Resultados Nmap", self.render)
+            command=lambda: self.app.views['explorer'].show_sessions(BASE_DIR_NMAP, "Nmap Results", self.render)
         )
-        btn_explorar.pack(pady=(5, 15))
-        self.scan_buttons.append({"widget": btn_explorar, "color": COLOR_BOTON_GRIS})
+        btn_explore.pack(pady=(5, 15))
+        self.scan_buttons.append({"widget": btn_explore, "color": COLOR_BTN_GRAY})
 
         self.show_console()
 
-        # Detección automática de IP si está en 127.0.0.1
+        # Auto-detect local IP if still set to 127.0.0.1
         if self.target_ip_var.get() == "127.0.0.1":
-            ip_auto = self.services.recon.get_auto_ip()
-            if ip_auto != "127.0.0.1":
-                self.target_ip_var.set(ip_auto)
-                self.write_console(f"[*] Red local detectada automáticamente: {ip_auto}")
+            auto_ip = self.services.recon.get_auto_ip()
+            if auto_ip != "127.0.0.1":
+                self.target_ip_var.set(auto_ip)
+                self.write_console(f"[*] Local network auto-detected: {auto_ip}")
 
     def _on_update_target(self):
         target = self.services.recon.format_target(
             self.target_ip_var.get(),
-            self.usar_rango_var.get(),
-            self.rango_cidr_var.get()
+            self.use_range_var.get(),
+            self.cidr_range_var.get()
         )
         if target:
-            self.write_console(f"[+] Target actualizado: {target}")
+            self.write_console(f"[+] Target updated: {target}")
         else:
-            self.write_console("[!] Target inválido. Use formato IPv4 y máscara /8, /16, /24, /32.")
+            self.write_console("[!] Invalid target. Use IPv4 format and mask /8, /16, /24, /32.")
 
     def _on_execute_scan(self, profile_index: int):
         target = self.services.recon.format_target(
             self.target_ip_var.get(),
-            self.usar_rango_var.get(),
-            self.rango_cidr_var.get()
+            self.use_range_var.get(),
+            self.cidr_range_var.get()
         )
         if not target:
-            self.write_console("[!] Target inválido. No se ejecutará el comando.")
+            self.write_console("[!] Invalid target. Command will not be executed.")
             return
 
-        # Bloquear botones
+        # Lock buttons
         for item in self.scan_buttons:
             try:
-                item["widget"].configure(state="disabled", fg_color=COLOR_BOTON_DESHABILITADO)
+                item["widget"].configure(state="disabled", fg_color=COLOR_BTN_DISABLED)
             except Exception:
                 pass
 
-        if self.btn_detener and self.btn_detener.winfo_exists():
-            self.btn_detener.configure(state="normal", fg_color=COLOR_BOTON_PELIGRO)
+        if self.btn_stop and self.btn_stop.winfo_exists():
+            self.btn_stop.configure(state="normal", fg_color=COLOR_BTN_DANGER)
 
         def on_finish(rc):
             def restore():
@@ -146,8 +146,8 @@ class ReconView(BaseView):
                         item["widget"].configure(state="normal", fg_color=item["color"])
                     except Exception:
                         pass
-                if self.btn_detener and self.btn_detener.winfo_exists():
-                    self.btn_detener.configure(state="disabled", fg_color=COLOR_BOTON_DESHABILITADO)
+                if self.btn_stop and self.btn_stop.winfo_exists():
+                    self.btn_stop.configure(state="disabled", fg_color=COLOR_BTN_DISABLED)
             self.run_on_ui(restore)
 
         self.services.recon.start_scan(

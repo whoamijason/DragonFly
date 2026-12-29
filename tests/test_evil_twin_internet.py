@@ -1,4 +1,4 @@
-"""Pruebas de configuración del Evil Twin con Internet (sin tocar la red real)."""
+"""Configuration tests for Evil Twin + Internet mode (without touching the live network)."""
 
 import ipaddress
 import unittest
@@ -53,7 +53,7 @@ class InternetDnsmasqConfigTest(unittest.TestCase):
 
 class SsidValidationTest(unittest.TestCase):
     def test_valid_ssid(self):
-        self.assertEqual(EvilTwinService.validate_ssid("  Mi Red  "), "Mi Red")
+        self.assertEqual(EvilTwinService.validate_ssid("  My Network  "), "My Network")
 
     def test_empty_ssid_rejected(self):
         with self.assertRaises(ValueError):

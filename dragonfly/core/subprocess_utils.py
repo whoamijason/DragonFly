@@ -1,9 +1,10 @@
 """
-dragonfly/core/subprocess_utils.py - Lanzamiento seguro de subprocesos y señales de job control.
+dragonfly/core/subprocess_utils.py - Safe subprocess launching and job control signals.
 
-Todos los comandos externos se lanzan sin terminal de control (stdin cerrado y sesión
-propia). De este modo ningún hijo puede leer del TTY ni arrastrar a la aplicación a una
-parada por SIGTTIN/SIGTTOU cuando sudo reenvía señales a su grupo de procesos.
+All external commands are launched without a controlling terminal (closed stdin
+and dedicated session). This prevents any child process from reading from the TTY
+or suspending the application via SIGTTIN/SIGTTOU when sudo forwards signals to
+its process group.
 """
 
 import os
@@ -13,11 +14,11 @@ import subprocess
 
 def ignore_job_control_signals():
     """
-    Ignora SIGTTIN/SIGTTOU para que la aplicación nunca se detenga por usar el TTY.
+    Ignores SIGTTIN/SIGTTOU so the application is never suspended by TTY access.
 
-    En Raspberry Pi la app corre como root en una consola virtual; sudo con ``use_pty``
-    puede reenviar estas señales al grupo de procesos de Python y congelar la interfaz.
-    Ignorarlas es inofensivo para Tkinter.
+    On Raspberry Pi the app runs as root on a virtual console; sudo with
+    ``use_pty`` may forward these signals to Python's process group and freeze
+    the UI. Ignoring them is harmless for Tkinter.
     """
     for name in ("SIGTTIN", "SIGTTOU"):
         sig = getattr(signal, name, None)
@@ -30,37 +31,38 @@ def ignore_job_control_signals():
 
 
 def _with_safe_defaults(kwargs):
-    """Añade stdin cerrado y sesión propia salvo que el llamador indique otra cosa."""
+    """Adds closed stdin and a new session unless the caller overrides them."""
     safe = dict(kwargs)
     safe.setdefault("stdin", subprocess.DEVNULL)
     if os.name == "posix":
-        # start_new_session crea grupo y sesión nuevos: un killpg sobre el hijo jamás
-        # alcanza a la aplicación y sudo no puede reenviarle señales de terminal.
+        # start_new_session creates a new process group and session: killpg on
+        # the child never hits the app and sudo cannot forward terminal signals.
         safe.setdefault("start_new_session", True)
     return safe
 
 
 def safe_popen(args, **kwargs):
-    """subprocess.Popen sin terminal de control."""
+    """subprocess.Popen without a controlling terminal."""
     return subprocess.Popen(args, **_with_safe_defaults(kwargs))
 
 
 def safe_run(args, **kwargs):
-    """subprocess.run sin terminal de control."""
+    """subprocess.run without a controlling terminal."""
     return subprocess.run(args, **_with_safe_defaults(kwargs))
 
 
 def safe_check_output(args, **kwargs):
-    """subprocess.check_output sin terminal de control."""
+    """subprocess.check_output without a controlling terminal."""
     return subprocess.check_output(args, **_with_safe_defaults(kwargs))
 
 
 def signal_process_group(proc, sig):
     """
-    Envía ``sig`` al grupo del proceso indicado.
+    Sends ``sig`` to the target process's process group.
 
-    Nunca señaliza el grupo propio: si el hijo quedó en nuestro grupo (por ejemplo un
-    Popen antiguo sin sesión nueva) se le envía la señal solo a él para no congelar la app.
+    Never signals our own process group: if the child ended up in our group
+    (e.g. a legacy Popen without a new session), the signal is sent only to the
+    child so the app is never frozen.
     """
     if proc is None:
         return
@@ -89,7 +91,7 @@ def signal_process_group(proc, sig):
 
 
 def terminate_process_group(proc, timeout=3):
-    """Termina el proceso y su grupo con SIGTERM y, si no responde, con SIGKILL."""
+    """Terminates the process and its group with SIGTERM, then SIGKILL if unresponsive."""
     if proc is None:
         return
     signal_process_group(proc, signal.SIGTERM)

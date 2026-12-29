@@ -1,6 +1,6 @@
 """
-dragonfly/services/wifi_service.py - Servicio central de auditoría inalámbrica (WiFi).
-Implementa modo monitor, parseo de Airodump, captura de handshakes y ataques Deauth individuales y dobles.
+dragonfly/services/wifi_service.py - Core wireless auditing (WiFi) service.
+Implements monitor mode, Airodump parsing, handshake capture, and single/dual deauth flows.
 """
 
 import os
@@ -31,25 +31,25 @@ from dragonfly.services.wifi_audit_service import (
     parse_airodump_csv,
 )
 
-# Salidas de aireplay-ng que indican que la interfaz no está realmente en
-# monitor o que otro proceso la retiene. Se usan para reintentar una vez tras
-# recuperar la interfaz en lugar de mostrar un error críptico al operador.
+# aireplay-ng outputs indicating the interface is not actually in monitor mode
+# or is held by another process. Used to retry once after recovering the
+# interface instead of surfacing a cryptic error to the operator.
 _DEAUTH_ERROR_PATTERNS = (
-    ("no such bssid available", "bssid_no_disponible"),
-    ("device or resource busy", "dispositivo_ocupado"),
-    ("ioctl(siocsiwmode) failed", "cambio_modo_bloqueado"),
-    ("operation not permitted", "permiso_denegado"),
-    ("no such device", "interfaz_inexistente"),
-    ("interface doesn't support", "modo_no_soportado"),
-    ("monitor mode not enabled", "monitor_inactivo"),
+    ("no such bssid available", "bssid_unavailable"),
+    ("device or resource busy", "device_busy"),
+    ("ioctl(siocsiwmode) failed", "mode_change_blocked"),
+    ("operation not permitted", "permission_denied"),
+    ("no such device", "interface_not_found"),
+    ("interface doesn't support", "mode_unsupported"),
+    ("monitor mode not enabled", "monitor_inactive"),
 )
 
 
 def classify_deauth_output(line: str) -> str | None:
     """
-    Clasifica una línea de aireplay-ng. Retorna una clave de error o ``None``.
+    Classifies an aireplay-ng output line. Returns an error key or ``None``.
 
-    Se mantiene como función de módulo para poder probarla sin lanzar procesos.
+    Kept as a module-level function so it can be tested without spawning processes.
     """
     lowered = (line or "").lower()
     for pattern, kind in _DEAUTH_ERROR_PATTERNS:
@@ -60,12 +60,11 @@ def classify_deauth_output(line: str) -> str | None:
 
 def line_buffered_command(cmd: list[str]) -> list[str]:
     """
-    Fuerza salida línea a línea en herramientas que la bufferizan al usar una pipe.
+    Forces line-buffered output for tools that buffer stdout on a pipe.
 
-    ``aireplay-ng`` escribe con ``printf`` y, al no tener TTY, puede retener la
-    salida durante todo el ataque continuo. ``stdbuf`` permite ver y clasificar
-    los errores en tiempo real. Si no está instalado, se devuelve el comando
-    original sin cambios.
+    ``aireplay-ng`` writes with ``printf`` and without a TTY may buffer output
+    throughout a continuous run. ``stdbuf`` enables real-time error visibility
+    and classification. If unavailable, returns the original command unchanged.
     """
     if not cmd or cmd[0] != "sudo" or not shutil.which("stdbuf"):
         return cmd
@@ -74,7 +73,7 @@ def line_buffered_command(cmd: list[str]) -> list[str]:
 
 class MultiDeauthAttack:
     """
-    Gestión de dos procesos aireplay-ng en paralelo para desautenticación dual-band / doble tarjeta.
+    Manages two parallel aireplay-ng processes for dual-band / dual-adapter sessions.
     """
     def __init__(self, mon_ifaces, bssids, channels, burst, callback=None):
         self.mon_ifaces = mon_ifaces
@@ -95,7 +94,7 @@ class MultiDeauthAttack:
                 "-a", self.bssids[i],
                 self.mon_ifaces[i]
             ])
-            self.callback(f"[*] Iniciando: {' '.join(cmd)}")
+            self.callback(f"[*] Starting: {' '.join(cmd)}")
             proc = safe_popen(
                 cmd,
                 stdout=subprocess.PIPE,
@@ -120,7 +119,7 @@ class MultiDeauthAttack:
                     else:
                         self.callback(f"[if{idx+1}] {line.rstrip()}")
         except Exception as e:
-            self.callback(f"[!] Error en lector {idx+1}: {e}")
+            self.callback(f"[!] Reader {idx+1} error: {e}")
         finally:
             proc.stdout.close()
 
@@ -145,7 +144,7 @@ class MultiDeauthAttack:
 
 class WiFiService:
     """
-    Servicio integral de auditoría inalámbrica ofensiva con Aircrack-ng suite.
+    Comprehensive wireless auditing service using the Aircrack-ng suite.
     """
 
     def __init__(self, executor: CommandExecutor = None, process_manager: ProcessManager = None):
@@ -161,7 +160,7 @@ class WiFiService:
         self.multi_deauth_instance = None
 
     # ------------------------------------------------------------------
-    # Modo monitor
+    # Monitor mode
     # ------------------------------------------------------------------
 
     @staticmethod
@@ -171,11 +170,10 @@ class WiFiService:
     @staticmethod
     def _base_name(iface: str) -> str:
         """
-        Deduce el nombre base de una interfaz de monitor.
+        Infers the base name of a monitor interface.
 
-        Solo elimina el sufijo ``mon`` cuando el nombre base existe de verdad;
-        así ``wlan1mon`` no se confunde con una interfaz llamada ``wlan1`` si el
-        driver usa nombres propios.
+        Only strips the ``mon`` suffix when the base interface actually exists;
+        this prevents misidentifying custom driver interface names.
         """
         if not iface:
             return iface
@@ -186,7 +184,7 @@ class WiFiService:
         return iface
 
     def _find_monitor_interface(self, base: str) -> str | None:
-        """Busca una vif en modo monitor asociada al ``phy`` de ``base``."""
+        """Finds a monitor-mode VIF associated with the ``phy`` of ``base``."""
         candidates = []
         if self._interface_exists(base) and get_interface_type(base) == "monitor":
             candidates.append(base)
@@ -208,7 +206,7 @@ class WiFiService:
         return candidates[0] if candidates else None
 
     def _manual_enable_monitor(self, base: str) -> str | None:
-        """Fuerza el modo monitor con ``iw`` como alternativa a airmon-ng."""
+        """Forces monitor mode using ``iw`` as a fallback to airmon-ng."""
         if not self._interface_exists(base):
             return None
         safe_run(["sudo", "ip", "link", "set", base, "down"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
@@ -218,19 +216,19 @@ class WiFiService:
 
     @staticmethod
     def _last_meaningful_line(text: str) -> str:
-        """Última línea no vacía de una salida, lista para mostrar en un error."""
+        """Returns the last non-empty line of output formatted for error details."""
         for line in reversed((text or "").splitlines()):
             cleaned = line.strip()
             if cleaned:
-                return f" Detalle: {cleaned}"
+                return f" Detail: {cleaned}"
         return ""
 
     def _set_monitor_channel(self, iface: str, channel) -> bool:
         """
-        Fija el canal del monitor. Retorna True si el cambio se aplicó.
+        Sets the monitor interface channel. Returns True if applied.
 
-        Un fallo aquí es la señal temprana de que la interfaz sigue retenida por
-        NetworkManager o wpa_supplicant ("Device or resource busy").
+        Failure here is an early indicator that the interface is still held by
+        NetworkManager or wpa_supplicant ("Device or resource busy").
         """
         try:
             result = safe_run(
@@ -248,23 +246,23 @@ class WiFiService:
 
     def enable_monitor_mode(self, iface: str) -> str:
         """
-        Pone una interfaz en modo monitor coordinando con NetworkManager.
+        Switches an interface into monitor mode while coordinating with NetworkManager.
 
-        Retorna el nombre real de la interfaz en monitor (puede ser ``wlan0mon``
-        si airmon-ng creó una vif nueva). Lanza ``RuntimeError`` si la interfaz
-        no soporta monitor o no se pudo activar.
+        Returns the actual monitor interface name (e.g., ``wlan0mon`` if airmon-ng
+        created a new VIF). Raises ``RuntimeError`` if monitor mode is unsupported
+        or could not be enabled.
         """
         if not iface:
-            raise ValueError("Interfaz vacía.")
+            raise ValueError("Empty interface name.")
 
         base = self._base_name(iface)
         if not self._interface_exists(base) and not self._interface_exists(iface):
-            raise RuntimeError(f"La interfaz {iface} no existe.")
+            raise RuntimeError(f"Interface {iface} does not exist.")
 
         if not supports_monitor(base):
             raise RuntimeError(
-                f"{base} no soporta modo monitor. Seleccione un adaptador con dicha "
-                "capacidad (la WiFi onboard de Raspberry Pi normalmente no puede)."
+                f"{base} does not support monitor mode. Select a capable adapter "
+                "(Raspberry Pi onboard WiFi typically does not support it)."
             )
 
         existing = self._find_monitor_interface(base)
@@ -275,12 +273,11 @@ class WiFiService:
             self._released_devices.add(base)
             return existing
 
-        # 1. Liberar la radio: con wpa_supplicant/NM activos el driver rechaza
-        #    el cambio de tipo con "Device or resource busy".
+        # 1. Release the radio: with wpa_supplicant/NM active the driver rejects
+        #    mode switches with "Device or resource busy".
         released = release_device(base)
 
-        # 2. airmon-ng resuelve particularidades de cada driver. Su salida se
-        #    conserva para poder diagnosticar el fallo real.
+        # 2. airmon-ng handles driver quirks. Capture its output for diagnostics.
         airmon_output = ""
         try:
             result = safe_run(
@@ -293,8 +290,8 @@ class WiFiService:
         except (OSError, subprocess.SubprocessError) as exc:
             airmon_output = str(exc)
 
-        # 3. Verificar de verdad que quedó en tipo monitor; no confiar en el
-        #    código de salida de airmon-ng.
+        # 3. Verify it actually entered monitor mode instead of trusting
+        #    airmon-ng's exit code alone.
         mon = self._find_monitor_interface(base)
         if mon is None:
             mon = self._manual_enable_monitor(base)
@@ -302,8 +299,8 @@ class WiFiService:
         if mon is None or (mon_type is not None and mon_type != "monitor"):
             detail = self._last_meaningful_line(airmon_output)
             if not released:
-                detail += " NetworkManager no confirmó la liberación de la interfaz."
-            raise RuntimeError(f"No se pudo activar monitor mode en {base}.{detail}")
+                detail += " NetworkManager did not confirm interface release."
+            raise RuntimeError(f"Could not enable monitor mode on {base}.{detail}")
 
         safe_run(["sudo", "ip", "link", "set", mon, "up"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
         self.active_mon_iface = mon
@@ -313,13 +310,13 @@ class WiFiService:
 
     def ensure_monitor_ready(self, iface: str, channel=None) -> str:
         """
-        Garantiza que ``iface`` esté en monitor (y en ``channel`` si se indica).
+        Ensures ``iface`` is in monitor mode (and tuned to ``channel`` if given).
 
-        Reintenta la preparación si algo volvió a tomar la interfaz. Retorna el
-        nombre real de la vif en monitor.
+        Retries preparation if another service reclaimed the interface. Returns
+        the actual monitor VIF name.
         """
         if not iface:
-            raise RuntimeError("No hay interfaz de monitor seleccionada.")
+            raise RuntimeError("No monitor interface selected.")
 
         mon = iface
         iface_type = get_interface_type(iface) if self._interface_exists(iface) else None
@@ -333,24 +330,24 @@ class WiFiService:
 
         if channel is not None and not self._set_monitor_channel(mon, channel):
             base = self.active_mon_base or self._base_name(mon)
-            # Recuperación: soltar de nuevo la radio y reactivar el monitor.
+            # Recovery: release the radio again and re-enable monitor mode.
             release_device(base)
             self.disable_monitor_mode(mon)
             mon = self.enable_monitor_mode(base)
             if not self._set_monitor_channel(mon, channel):
                 raise RuntimeError(
-                    f"No se pudo fijar el canal {channel} en {mon}: la interfaz "
-                    "sigue ocupada por otro proceso."
+                    f"Could not set channel {channel} on {mon}: the interface "
+                    "is still busy with another process."
                 )
 
         return mon
 
     def disable_monitor_mode(self, mon_iface: str):
         """
-        Detiene el modo monitor y devuelve la interfaz física a NetworkManager.
+        Stops monitor mode and returns the physical interface to NetworkManager.
 
-        Acepta tanto el nombre de la vif en monitor (``wlan0mon``) como el de la
-        interfaz base (``wlan0``).
+        Accepts either the monitor VIF name (``wlan0mon``) or the base interface
+        name (``wlan0``).
         """
         if not mon_iface:
             self.active_mon_iface = None
@@ -358,7 +355,7 @@ class WiFiService:
 
         candidate_base = mon_iface[:-3] if mon_iface.endswith("mon") else mon_iface
 
-        # Reunir todas las vif en monitor de la radio antes de detenerlas.
+        # Collect all monitor VIFs on this radio before stopping them.
         monitor_vifs = []
 
         def _remember(candidate):
@@ -383,12 +380,12 @@ class WiFiService:
             except (OSError, subprocess.SubprocessError):
                 pass
 
-        # Determinar la interfaz física final tras detener el monitor.
+        # Determine the final physical interface after stopping monitor mode.
         base = candidate_base
         if not self._interface_exists(base):
             if self._interface_exists(mon_iface) and mon_iface != base:
-                # airmon-ng pudo dejar la vif con otro nombre: intentar recuperar
-                # el nombre original antes de devolverla a NetworkManager.
+                # airmon-ng may have left the VIF renamed: try restoring the
+                # original name before returning it to NetworkManager.
                 safe_run(["sudo", "ip", "link", "set", mon_iface, "down"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
                 try:
                     result = safe_run(
@@ -418,12 +415,11 @@ class WiFiService:
 
     def scan_networks(self, mon_iface: str, duration: int = 15, band=None):
         """
-        Escanea redes inalámbricas usando airodump-ng durante el tiempo indicado.
+        Scans wireless networks using airodump-ng for the specified duration.
 
-        Retorna una lista de diccionarios enriquecidos. Se conservan las claves
-        históricas ``bssid``, ``ch``, ``essid`` y ``banda`` para no romper las
-        vistas existentes, y se añaden señal, seguridad, clientes, fabricante y
-        score de honeypot.
+        Returns a list of enriched network dicts. Preserves ``bssid``, ``ch``,
+        and ``essid`` keys for existing views while adding signal, security,
+        clients, vendor, and honeypot score.
         """
         scan_prefix = f"/tmp/scan_wifi_{int(time.time())}_{random.randint(1000, 9999)}"
         mon_iface = self.ensure_monitor_ready(mon_iface)
@@ -455,8 +451,8 @@ class WiFiService:
 
     def scan_clients(self, mon_iface: str, bssid: str, channel: str, duration: int = 10):
         """
-        Captura clientes conectados a un punto de acceso específico.
-        Retorna una lista de direcciones MAC de clientes encontrados.
+        Captures clients connected to a specific access point.
+        Returns a list of discovered client MAC addresses.
         """
         scan_prefix = f"/tmp/scan_clients_{int(time.time())}_{random.randint(1000, 9999)}"
         mon_iface = self.ensure_monitor_ready(mon_iface, channel=channel)
@@ -469,12 +465,12 @@ class WiFiService:
         try:
             safe_run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             _aps, stations = parse_airodump_csv(f"{scan_prefix}-01.csv")
-            clientes = [
+            clients = [
                 station["station_mac"]
                 for station in stations
                 if normalize_mac(station.get("bssid"))
             ]
-            return list(dict.fromkeys(clientes))
+            return list(dict.fromkeys(clients))
         except Exception:
             return []
         finally:
@@ -484,22 +480,22 @@ class WiFiService:
                 except Exception:
                     pass
 
-    def start_handshake_capture(self, mon_iface: str, target_red: dict, cliente_mac: str = "FF:FF:FF:FF:FF:FF",
+    def start_handshake_capture(self, mon_iface: str, target_net: dict, client_mac: str = "FF:FF:FF:FF:FF:FF",
                                 on_output=None, on_finish=None):
         """
-        Lanza airodump-ng para capturar paquetes en segundo plano y dispara una ráfaga deauth para forzar handshake.
+        Starts background airodump-ng capture and runs a deauth burst for handshake auditing.
         """
         session_dir = SessionManager.create_session(BASE_DIR_WIFI)
-        ch = target_red['ch']
-        bssid = target_red['bssid']
+        ch = target_net['ch']
+        bssid = target_net['bssid']
         mon_iface = self.ensure_monitor_ready(mon_iface, channel=ch)
 
         if on_output:
-            on_output(f"[*] Iniciando captura airodump en {session_dir}...")
+            on_output(f"[*] Starting airodump capture in {session_dir}...")
 
-        # Iniciar airodump-ng
+        # Start airodump-ng
         proc_airodump = safe_popen(
-            ["sudo", "airodump-ng", "--channel", str(ch), "--bssid", bssid, "-w", f"{session_dir}/Captura", mon_iface],
+            ["sudo", "airodump-ng", "--channel", str(ch), "--bssid", bssid, "-w", f"{session_dir}/Capture", mon_iface],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL
         )
@@ -508,24 +504,24 @@ class WiFiService:
         time.sleep(2)
         if proc_airodump.poll() is not None:
             raise RuntimeError(
-                f"airodump-ng terminó inesperadamente en {mon_iface}. "
-                "Compruebe que la interfaz sigue en modo monitor."
+                f"airodump-ng exited unexpectedly on {mon_iface}. "
+                "Verify that the interface is still in monitor mode."
             )
 
-        # Iniciar ráfaga deauth con aireplay-ng
-        if cliente_mac and cliente_mac.upper() != "FF:FF:FF:FF:FF:FF":
-            cmd_deauth = f"sudo aireplay-ng -0 10 -a {bssid} -c {cliente_mac} {mon_iface}"
+        # Start deauth burst via aireplay-ng
+        if client_mac and client_mac.upper() != "FF:FF:FF:FF:FF:FF":
+            cmd_deauth = f"sudo aireplay-ng -0 10 -a {bssid} -c {client_mac} {mon_iface}"
             if on_output:
-                on_output(f"[*] Inyectando deauth a {cliente_mac}...")
+                on_output(f"[*] Sending deauth frames to {client_mac}...")
         else:
             cmd_deauth = f"sudo aireplay-ng -0 10 -a {bssid} {mon_iface}"
             if on_output:
-                on_output("[*] Inyectando deauth en modo broadcast...")
+                on_output("[*] Sending broadcast deauth frames...")
 
         def on_after_deauth(rc):
             if on_output:
-                on_output(f"[+] Archivo CAP guardado en: {session_dir}")
-                on_output("[*] Puede finalizar la auditoria")
+                on_output(f"[+] CAP file saved to: {session_dir}")
+                on_output("[*] You may now finish the audit")
             if on_finish:
                 on_finish(session_dir)
 
@@ -534,7 +530,7 @@ class WiFiService:
 
     def stop_handshake_capture(self):
         """
-        Detiene los procesos de captura airodump y ataque deauth de handshake de forma inmediata.
+        Immediately stops airodump capture and handshake deauth processes.
         """
         try:
             self.executor.stop_current()
@@ -544,34 +540,33 @@ class WiFiService:
         self.pm.terminate_proc("airodump_handshake", timeout=1)
         self.pm.pkill("airodump-ng")
         self.pm.pkill_force("airodump-ng")
-        # Solo la ráfaga de handshake (aireplay-ng -0 10 ...); no tocar el
-        # deauth continuo que pueda estar usando el Evil Twin.
+        # Only stop the handshake burst (aireplay-ng -0 10 ...); do not touch
+        # continuous deauth that may be running for Evil Twin.
         self.pm.pkill(r"aireplay-ng -0 10", full=True)
         self.pm.pkill_force(r"aireplay-ng -0 10", full=True)
 
     def stop_handshake_audit(self, mon_iface: str = None):
         """
-        Finaliza la captura de handshake y restaura la red usando el flujo estándar del sistema.
+        Finishes handshake capture and restores the network using the standard flow.
         """
         self.stop_handshake_capture()
         self.restore_wifi_system(mon_iface or self.active_mon_iface)
 
-    def start_deauth_attack(self, mon_iface: str, target_red: dict, cliente_mac: str = None,
+    def start_deauth_attack(self, mon_iface: str, target_net: dict, client_mac: str = None,
                             count: str = "0", on_output=None, on_finish=None):
         """
-        Lanza un ataque de desautenticación dirigido o broadcast.
+        Starts a directed or broadcast deauthentication session.
 
-        La preparación de la interfaz (liberar NetworkManager, verificar monitor
-        y fijar canal) se hace antes de lanzar aireplay-ng. Si el proceso falla
-        con un error de dispositivo ocupado/BSSID no disponible se reintenta una
-        vez tras recuperar la interfaz.
+        Interface setup (releasing NetworkManager, verifying monitor mode, and
+        setting channel) runs before launching aireplay-ng. On busy/unavailable
+        BSSID errors, retries once after recovering the interface.
         """
         log = on_output or (lambda _msg: None)
         self.stop_deauth_attack()
         try:
-            mon_iface = self.ensure_monitor_ready(mon_iface, channel=target_red['ch'])
+            mon_iface = self.ensure_monitor_ready(mon_iface, channel=target_net['ch'])
         except Exception as exc:
-            log(f"[!] No se pudo preparar el deauth: {exc}")
+            log(f"[!] Could not prepare deauth: {exc}")
             raise
 
         with self._deauth_lock:
@@ -580,9 +575,9 @@ class WiFiService:
             self._deauth_stop.clear()
 
         def build_cmd(iface):
-            cmd = ["sudo", "aireplay-ng", "--deauth", str(count), "-a", target_red['bssid']]
-            if cliente_mac and cliente_mac.upper() != "FF:FF:FF:FF:FF:FF":
-                cmd.extend(["-c", cliente_mac])
+            cmd = ["sudo", "aireplay-ng", "--deauth", str(count), "-a", target_net['bssid']]
+            if client_mac and client_mac.upper() != "FF:FF:FF:FF:FF:FF":
+                cmd.extend(["-c", client_mac])
             cmd.append(iface)
             return cmd
 
@@ -610,18 +605,18 @@ class WiFiService:
                 rc = proc.wait()
             except Exception as exc:
                 rc = -1
-                failure = failure or "excepcion"
-                log(f"[!] Error leyendo aireplay-ng: {exc}")
+                failure = failure or "exception"
+                log(f"[!] Error reading aireplay-ng: {exc}")
 
             if not is_current():
                 return
 
             if failure and attempt == 0:
-                log("[*] Reintentando deauth tras recuperar la interfaz...")
+                log("[*] Retrying deauth after recovering interface...")
                 try:
-                    recovered = self.ensure_monitor_ready(mon_iface, channel=target_red['ch'])
+                    recovered = self.ensure_monitor_ready(mon_iface, channel=target_net['ch'])
                 except Exception as exc:
-                    log(f"[!] No se pudo recuperar la interfaz: {exc}")
+                    log(f"[!] Could not recover interface: {exc}")
                     if on_finish:
                         on_finish(rc)
                     return
@@ -630,13 +625,13 @@ class WiFiService:
                 return
 
             if failure:
-                log("[!] El deauth no pudo iniciarse. Compruebe la interfaz, el canal y que el AP siga visible.")
+                log("[!] Could not start deauth. Check the interface, channel, and AP visibility.")
             if on_finish:
                 on_finish(rc)
 
         def launch(iface, attempt):
             cmd = line_buffered_command(build_cmd(iface))
-            log(f"[*] Ejecutando: {' '.join(cmd)}")
+            log(f"[*] Running: {' '.join(cmd)}")
             proc = safe_popen(
                 cmd,
                 stdout=subprocess.PIPE,
@@ -651,7 +646,7 @@ class WiFiService:
         launch(mon_iface, 0)
 
     def stop_deauth_attack(self):
-        """Detiene el ataque deauth en curso y evita reintentos pendientes."""
+        """Stops the active deauth session and prevents pending retries."""
         self._deauth_stop.set()
         with self._deauth_lock:
             self._deauth_generation += 1
@@ -660,17 +655,17 @@ class WiFiService:
 
     def scan_networks_dual(self, mon1: str, mon2: str, duration: int = 20):
         """
-        Escanea el espectro con dos interfaces simultáneamente (útil para 2.4GHz + 5GHz).
-        Retorna (redes_unicas, iface_map).
+        Scans the spectrum with two interfaces simultaneously (useful for 2.4GHz + 5GHz).
+        Returns (unique_networks, iface_map).
 
-        Se mantiene la deduplicación por BSSID para compatibilidad con las vistas
-        existentes. El flujo WiFi Audit 2.0 usa su propio merge por (BSSID, banda).
+        Keeps BSSID deduplication for existing views. WiFi Audit 2.0 uses its
+        own (BSSID, band) merge.
         """
         prefix1 = f"/tmp/dual_scan1_{int(time.time())}_{random.randint(1000, 9999)}"
         prefix2 = f"/tmp/dual_scan2_{int(time.time())}_{random.randint(1000, 9999)}"
         if share_phy(mon1, mon2):
             raise RuntimeError(
-                "Las dos interfaces comparten la misma radio; use adaptadores independientes."
+                "Both interfaces share the same radio; use independent adapters."
             )
         mon1 = self.ensure_monitor_ready(mon1)
         mon2 = self.ensure_monitor_ready(mon2)
@@ -711,7 +706,7 @@ class WiFiService:
                     except Exception:
                         pass
 
-        # Deduplicar por BSSID conservando la lectura con mejor señal.
+        # Deduplicate by BSSID keeping the reading with strongest signal.
         unique_aps = {}
         for ap in raw_aps:
             bssid = normalize_mac(ap.get("bssid"))
@@ -730,20 +725,20 @@ class WiFiService:
                 unique_aps[bssid] = ap
                 iface_by_bssid[bssid] = ap.get("source_iface", iface_by_bssid.get(bssid, mon1))
 
-        redes_unicas = enrich_networks(
+        unique_networks = enrich_networks(
             list(unique_aps.values()),
             all_stations,
             interfaces=[mon1, mon2],
         )
         iface_map = {
-            red["bssid"]: iface_by_bssid.get(red["bssid"], mon1)
-            for red in redes_unicas
+            net["bssid"]: iface_by_bssid.get(net["bssid"], mon1)
+            for net in unique_networks
         }
-        return redes_unicas, iface_map
+        return unique_networks, iface_map
 
     def scan_clients_passive(self, mon_iface: str, bssid: str, channel: str, duration: int = 30):
         """
-        Recopila clientes asociados a un BSSID de forma pasiva en su canal durante duration segundos.
+        Passively collects clients associated with a BSSID on its channel for duration seconds.
         """
         prefix = f"/tmp/client_enum_{int(time.time())}_{random.randint(1000, 9999)}"
         mon_iface = self.ensure_monitor_ready(mon_iface, channel=channel)
@@ -757,12 +752,12 @@ class WiFiService:
         try:
             proc.wait()
             _aps, stations = parse_airodump_csv(f"{prefix}-01.csv")
-            clientes = [
+            clients = [
                 station["station_mac"]
                 for station in stations
                 if normalize_mac(station.get("bssid"))
             ]
-            return list(dict.fromkeys(clientes))
+            return list(dict.fromkeys(clients))
         except Exception:
             return []
         finally:
@@ -774,23 +769,23 @@ class WiFiService:
 
     def scan_clients_dual(self, targets: list, duration: int = 30):
         """
-        targets es [(red1, mon1), (red2, mon2)]
-        Lanza escaneo de clientes en paralelo en ambas tarjetas.
-        Retorna [(red1, clientes1), (red2, clientes2)].
+        targets is [(net1, mon1), (net2, mon2)]
+        Runs client scanning in parallel on both adapters.
+        Returns [(net1, clients1), (net2, clients2)].
         """
         results = [None, None]
         if len(targets) >= 2 and share_phy(targets[0][1], targets[1][1]):
             raise RuntimeError(
-                "Las dos interfaces comparten la misma radio; use adaptadores independientes."
+                "Both interfaces share the same radio; use independent adapters."
             )
 
-        def worker(idx, red, mon):
-            clis = self.scan_clients_passive(mon, red['bssid'], red['ch'], duration=duration)
-            results[idx] = (red, clis)
+        def worker(idx, net, mon):
+            clients = self.scan_clients_passive(mon, net['bssid'], net['ch'], duration=duration)
+            results[idx] = (net, clients)
 
         threads = []
-        for i, (red, mon) in enumerate(targets[:2]):
-            t = threading.Thread(target=worker, args=(i, red, mon))
+        for i, (net, mon) in enumerate(targets[:2]):
+            t = threading.Thread(target=worker, args=(i, net, mon))
             t.start()
             threads.append(t)
         for t in threads:
@@ -799,39 +794,39 @@ class WiFiService:
         return [r for r in results if r is not None]
 
     def stop_client_enum(self):
-        """Detiene cualquier proceso airodump-ng de enumeración de clientes."""
+        """Stops any active client enumeration airodump-ng process."""
         self.pm.terminate_proc("client_enum")
         self.pm.pkill("airodump-ng")
 
     def save_client_results(self, data, is_dual: bool = False) -> str:
         """
-        Guarda los resultados de enumeración en Resultados_Clientes/
+        Saves client enumeration results in Results_Clients/
         """
         timestamp = datetime.now().strftime("%Y-%m-%d-%H-%M-%S")
-        prefix = "Clientes_Dual" if is_dual else "Clientes_Single"
+        prefix = "Clients_Dual" if is_dual else "Clients_Single"
         res_dir = os.path.join(BASE_DIR_CLIENTS, f"{prefix}-{timestamp}")
         os.makedirs(res_dir, exist_ok=True)
 
         if is_dual:
-            filepath = os.path.join(res_dir, "clientes_dual.txt")
+            filepath = os.path.join(res_dir, "clients_dual.txt")
             with open(filepath, "w") as f:
-                for red, macs in data:
-                    f.write(f"\n=== {red.get('essid', 'Desconocido')} ({red.get('banda', '')}, CH{red.get('ch', '')}) ===\n")
-                    f.write("\n".join(macs) if macs else "Sin clientes detectados\n")
+                for net, macs in data:
+                    f.write(f"\n=== {net.get('essid', 'Unknown')} ({net.get('band_short', net.get('band', ''))}, CH{net.get('ch', '')}) ===\n")
+                    f.write("\n".join(macs) if macs else "No clients detected\n")
                     f.write("\n")
         else:
-            red, clientes = data
-            filepath = os.path.join(res_dir, "clientes.txt")
+            net, clients = data
+            filepath = os.path.join(res_dir, "clients.txt")
             with open(filepath, "w") as f:
-                f.write(f"ESSID: {red.get('essid', '')}\nBSSID: {red.get('bssid', '')}\n\nCLIENTES CONECTADOS:\n")
-                f.write("\n".join(clientes) if clientes else "No se detectaron clientes activos.\n")
+                f.write(f"ESSID: {net.get('essid', '')}\nBSSID: {net.get('bssid', '')}\n\nCONNECTED CLIENTS:\n")
+                f.write("\n".join(clients) if clients else "No active clients detected.\n")
 
         return res_dir
 
     def restore_wifi_system(self, mon_ifaces=None):
         """
-        Detiene capturas, desactiva monitores y devuelve las interfaces a
-        NetworkManager. No reinicia el servicio de red.
+        Stops captures, disables monitor interfaces, and returns interfaces to
+        NetworkManager without restarting the network service.
         """
         try:
             self.executor.stop_current()
@@ -860,7 +855,7 @@ class WiFiService:
             except Exception:
                 pass
 
-        # Red de seguridad: cualquier radio liberada que no se haya restaurado.
+        # Safety net: restore any released radio that was not restored yet.
         for base in list(self._released_devices):
             try:
                 restore_device(base)
@@ -868,21 +863,21 @@ class WiFiService:
                 pass
             self._released_devices.discard(base)
 
-    def start_dual_deauth(self, mon1: str, mon2: str, red1: dict, red2: dict, burst: str = "0", callback=None):
+    def start_dual_deauth(self, mon1: str, mon2: str, net1: dict, net2: dict, burst: str = "0", callback=None):
         """
-        Fija canales e inicia desautenticación dual en dos interfaces.
+        Sets channels and starts dual deauthentication across two interfaces.
         """
-        mon1 = self.ensure_monitor_ready(mon1, channel=red1['ch'])
-        mon2 = self.ensure_monitor_ready(mon2, channel=red2['ch'])
+        mon1 = self.ensure_monitor_ready(mon1, channel=net1['ch'])
+        mon2 = self.ensure_monitor_ready(mon2, channel=net2['ch'])
         if share_phy(mon1, mon2):
             raise RuntimeError(
-                "Las dos interfaces comparten la misma radio; use adaptadores independientes."
+                "Both interfaces share the same radio; use independent adapters."
             )
 
         self.multi_deauth_instance = MultiDeauthAttack(
             mon_ifaces=[mon1, mon2],
-            bssids=[red1['bssid'], red2['bssid']],
-            channels=[str(red1['ch']), str(red2['ch'])],
+            bssids=[net1['bssid'], net2['bssid']],
+            channels=[str(net1['ch']), str(net2['ch'])],
             burst=burst,
             callback=callback
         )
@@ -890,17 +885,17 @@ class WiFiService:
         return self.multi_deauth_instance
 
     def stop_dual_deauth(self):
-        """Detiene el ataque dual deauth."""
+        """Stops the dual deauth session."""
         if self.multi_deauth_instance:
             self.multi_deauth_instance.stop()
             self.multi_deauth_instance = None
         self.pm.pkill("aireplay-ng")
 
     def list_saved_handshakes(self):
-        """Retorna las sesiones de captura de handshake guardadas."""
+        """Returns saved handshake capture sessions."""
         return SessionManager.list_sessions(BASE_DIR_WIFI)
 
     def list_handshake_files(self, session_name: str):
-        """Retorna los archivos (.cap, etc.) de una sesión."""
+        """Returns files (.cap, etc.) within a session."""
         session_path = os.path.join(BASE_DIR_WIFI, session_name)
         return SessionManager.list_session_files(session_path)

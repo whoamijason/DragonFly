@@ -1,6 +1,6 @@
 """
-dragonfly/core/process_manager.py - Gestor de ciclo de vida de procesos ofensivos.
-Controla procesos en segundo plano como hostapd, dnsmasq, airodump-ng y limpieza de iptables.
+dragonfly/core/process_manager.py - Lifecycle manager for offensive processes.
+Controls background processes such as hostapd, dnsmasq, airodump-ng, and iptables cleanup.
 """
 
 import subprocess
@@ -9,43 +9,43 @@ from dragonfly.core.subprocess_utils import safe_run, terminate_process_group
 
 class ProcessManager:
     """
-    Rastrea y finaliza procesos hijos del sistema operativo de forma controlada y segura.
+    Tracks and terminates OS child processes in a controlled and safe manner.
     """
 
     def __init__(self):
         self._procs = {}
 
     def register(self, name: str, proc: subprocess.Popen):
-        """Registra un proceso Popen con un identificador único."""
+        """Registers a Popen process under a unique identifier."""
         self._procs[name] = proc
 
     def get(self, name: str):
-        """Obtiene el proceso Popen asociado al nombre."""
+        """Retrieves the Popen process associated with the given name."""
         return self._procs.get(name)
 
     def is_running(self, name: str) -> bool:
-        """Verifica si el proceso indicado está activo."""
+        """Checks whether the specified process is still active."""
         proc = self._procs.get(name)
         return proc is not None and proc.poll() is None
 
     def terminate_proc(self, name: str, timeout: int = 5):
         """
-        Detiene un proceso específico con SIGTERM y posterior SIGKILL si no responde.
+        Stops a specific process with SIGTERM followed by SIGKILL if unresponsive.
         """
         proc = self._procs.get(name)
         if proc is not None:
-            # Termina el grupo completo (sudo + binario) sin tocar el grupo propio.
+            # Terminates the entire process group (sudo + binary) without touching our own group.
             terminate_process_group(proc, timeout=timeout)
             self._procs[name] = None
 
     def terminate_all(self, timeout: int = 5):
-        """Finaliza todos los procesos registrados."""
+        """Terminates all registered processes."""
         for name in list(self._procs.keys()):
             self.terminate_proc(name, timeout=timeout)
 
     @staticmethod
     def pkill(pattern: str, full: bool = False):
-        """Mata procesos usando pkill (SIGTERM). Usa -f para scripts, rutas o patrones con espacios."""
+        """Kills processes using pkill (SIGTERM). Uses -f for scripts, paths, or spaced patterns."""
         try:
             cmd = ["sudo", "pkill"]
             if full or " " in pattern or pattern.endswith((".py", ".conf")):
@@ -57,7 +57,7 @@ class ProcessManager:
 
     @staticmethod
     def pkill_force(pattern: str, full: bool = False):
-        """Mata procesos forzosamente con SIGKILL (-9)."""
+        """Forcibly kills processes with SIGKILL (-9)."""
         try:
             cmd = ["sudo", "pkill", "-9"]
             if full or " " in pattern or pattern.endswith((".py", ".conf")):
@@ -70,7 +70,7 @@ class ProcessManager:
     @staticmethod
     def flush_iptables(ap_iface: str = None):
         """
-        Limpia completamente las reglas NAT y de filtrado de iptables y restaura interfaces.
+        Flushes all NAT and filter iptables rules and restores interfaces.
         """
         try:
             safe_run(["sudo", "iptables", "--flush"], stderr=subprocess.DEVNULL)
@@ -86,7 +86,7 @@ class ProcessManager:
 
     @staticmethod
     def restart_network_manager(timeout: int = 15):
-        """Reinicia el servicio NetworkManager con timeout de seguridad."""
+        """Restarts the NetworkManager service with a safety timeout."""
         try:
             safe_run(
                 ["sudo", "systemctl", "restart", "NetworkManager"],

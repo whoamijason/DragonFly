@@ -1,41 +1,41 @@
 """
-dragonfly/ui/raspi/views/recon_view.py - Vista de escaneo con Nmap para Raspberry Pi.
-Utiliza TecladoNumerico táctil para ingresar la IP en la pantalla de 320x240.
+dragonfly/ui/raspi/views/recon_view.py - Nmap scanning view for Raspberry Pi.
+Uses touch NumericKeypad to enter IP addresses on the 320x240 screen.
 """
 
 import tkinter as tk
 from tkinter import ttk
 from dragonfly.ui.raspi.views.base_view import BaseView
-from dragonfly.ui.raspi.widgets import ScrollableFrame, TecladoNumerico
+from dragonfly.ui.raspi.widgets import ScrollableFrame, NumericKeypad
 from dragonfly.config import NMAP_PROFILES, BASE_DIR_NMAP
 
 
 class ReconView(BaseView):
     """
-    Controlador y vista para escaneos de red Nmap con interfaz táctil en Raspberry Pi.
+    Controller and touch view for Nmap network scans on Raspberry Pi.
     """
 
     def __init__(self, app):
         super().__init__(app)
         self.target_ip_var = tk.StringVar(value="127.0.0.1")
-        self.usar_rango_var = tk.BooleanVar(value=False)
-        self.rango_cidr_var = tk.StringVar(value="/24")
+        self.use_range_var = tk.BooleanVar(value=False)
+        self.cidr_range_var = tk.StringVar(value="/24")
         self.scan_buttons = []
-        self.btn_detener = None
-        # Bandera atómica anti-doble-tap: impide escaneos Nmap simultáneos
+        self.btn_stop = None
+        # Atomic anti-double-tap flag: prevents simultaneous Nmap scans
         self.is_scanning = False
 
     def render(self):
-        """Dibuja el menú de Nmap."""
+        """Renders the Nmap menu."""
         self.clear_frame()
-        self.add_back_button(self.app.views['inicio'].render)
+        self.add_back_button(self.app.views['home'].render)
 
-        ttk.Label(self.main_frame, text="RECONOCIMIENTO (NMAP)", style='Title.TLabel').pack(pady=2)
+        ttk.Label(self.main_frame, text="RECONNAISSANCE (NMAP)", style='Title.TLabel').pack(pady=2)
 
         scroll = ScrollableFrame(self.main_frame)
         scroll.pack(fill='both', expand=True, padx=2, pady=2)
 
-        # Entrada de IP con botón de teclado numérico emergente
+        # IP input with popup numeric keypad button
         ip_frame = ttk.Frame(scroll.scrollable_frame, style='Dark.TFrame')
         ip_frame.pack(fill='x', padx=10, pady=3)
 
@@ -43,66 +43,66 @@ class ReconView(BaseView):
         ent_ip = ttk.Entry(ip_frame, textvariable=self.target_ip_var, width=15, style='Dark.TEntry')
         ent_ip.pack(side='left', padx=2)
 
-        def abrir_teclado():
-            t = TecladoNumerico(self.app, self.target_ip_var)
-            self.app.wait_window(t)
+        def open_keypad():
+            keypad = NumericKeypad(self.app, self.target_ip_var)
+            self.app.wait_window(keypad)
 
-        ttk.Button(ip_frame, text="⌨", width=3, style='Gray.TButton', command=abrir_teclado).pack(side='left', padx=2)
+        ttk.Button(ip_frame, text="⌨", width=3, style='Gray.TButton', command=open_keypad).pack(side='left', padx=2)
 
-        # Rango CIDR
-        rango_frame = ttk.Frame(scroll.scrollable_frame, style='Dark.TFrame')
-        rango_frame.pack(fill='x', padx=10, pady=2)
+        # CIDR Range
+        range_frame = ttk.Frame(scroll.scrollable_frame, style='Dark.TFrame')
+        range_frame.pack(fill='x', padx=10, pady=2)
 
-        ttk.Checkbutton(rango_frame, text="Rango", variable=self.usar_rango_var).pack(side='left')
-        ttk.OptionMenu(rango_frame, self.rango_cidr_var, self.rango_cidr_var.get(),
+        ttk.Checkbutton(range_frame, text="Range", variable=self.use_range_var).pack(side='left')
+        ttk.OptionMenu(range_frame, self.cidr_range_var, self.cidr_range_var.get(),
                        "/24", "/16", "/8", "/32", style='Dark.TMenubutton').pack(side='left', padx=4)
 
         self.scan_buttons = []
-        # Botones de Nmap
-        for i, (nombre, _) in enumerate(NMAP_PROFILES):
+        # Nmap scan buttons
+        for i, (name, _) in enumerate(NMAP_PROFILES):
             btn = scroll.add_button(
-                text=nombre,
+                text=name,
                 command=lambda idx=i: self._on_execute_scan(idx),
                 style='Red.TButton',
                 width=28
             )
             self.scan_buttons.append(btn)
 
-        # Botón Detener (inicia bloqueado hasta que haya un escaneo en curso)
-        self.btn_detener = scroll.add_button(
-            text="DETENER ESCANEO",
+        # Stop button (starts disabled until a scan is running)
+        self.btn_stop = scroll.add_button(
+            text="STOP SCAN",
             command=self._on_stop_scan,
             style='Gray.TButton',
             width=28
         )
-        if self.btn_detener:
-            self.btn_detener.state(['disabled'])
+        if self.btn_stop:
+            self.btn_stop.state(['disabled'])
 
-        # Botón Explorar
+        # Browse button
         scroll.add_button(
-            text="Ver Resultados Guardados",
-            command=lambda: self.app.views['explorer'].show_sessions(BASE_DIR_NMAP, "Resultados Nmap", self.render),
+            text="View Saved Results",
+            command=lambda: self.app.views['explorer'].show_sessions(BASE_DIR_NMAP, "Nmap Results", self.render),
             style='Gray.TButton',
             width=28
         )
 
         self.show_console(parent=scroll.scrollable_frame)
 
-        # Si se vuelve a entrar a la vista con un escaneo activo, reflejar el bloqueo
+        # If re-entering the view while a scan is active, reflect the locked state
         if self.is_scanning:
             self._apply_scanning_state(True)
 
         if self.target_ip_var.get() == "127.0.0.1":
-            ip_auto = self.services.recon.get_auto_ip()
-            if ip_auto != "127.0.0.1":
-                self.target_ip_var.set(ip_auto)
-                self.write_console(f"[*] IP detectada: {ip_auto}")
+            auto_ip = self.services.recon.get_auto_ip()
+            if auto_ip != "127.0.0.1":
+                self.target_ip_var.set(auto_ip)
+                self.write_console(f"[*] Detected IP: {auto_ip}")
 
     def _apply_scanning_state(self, scanning: bool):
         """
-        Bloquea o restaura los botones de escaneo y el botón Detener.
-        Usa btn.state([...]) (no configure(state=...)) para bloquear de forma
-        consistente los eventos táctiles en los estilos ttk planos.
+        Locks or restores scan buttons and the Stop button.
+        Uses btn.state([...]) (not configure(state=...)) to consistently block
+        touch events on flat ttk styles.
         """
         for btn in self.scan_buttons:
             if btn and btn.winfo_exists():
@@ -112,28 +112,28 @@ class ReconView(BaseView):
                 else:
                     btn.config(style='Red.TButton')
                     btn.state(['!disabled'])
-        if self.btn_detener and self.btn_detener.winfo_exists():
+        if self.btn_stop and self.btn_stop.winfo_exists():
             if scanning:
-                self.btn_detener.config(style='Danger.TButton')
-                self.btn_detener.state(['!disabled'])
+                self.btn_stop.config(style='Danger.TButton')
+                self.btn_stop.state(['!disabled'])
             else:
-                self.btn_detener.config(style='Gray.TButton')
-                self.btn_detener.state(['disabled'])
+                self.btn_stop.config(style='Gray.TButton')
+                self.btn_stop.state(['disabled'])
 
     def _on_execute_scan(self, profile_index: int):
-        # Guarda contra eventos táctiles en cola: sin ella se lanzan múltiples
-        # instancias de Nmap simultáneas que saturan la RAM (512MB) de la Zero 2 WH.
+        # Guard against queued touch events: without it, multiple simultaneous
+        # Nmap instances could launch and exhaust the Zero 2 WH's 512MB RAM.
         if self.is_scanning:
-            self.write_console("[!] Ya hay un escaneo en curso.")
+            self.write_console("[!] A scan is already running.")
             return
 
         target = self.services.recon.format_target(
             self.target_ip_var.get(),
-            self.usar_rango_var.get(),
-            self.rango_cidr_var.get()
+            self.use_range_var.get(),
+            self.cidr_range_var.get()
         )
         if not target:
-            self.write_console("[!] Target inválido.")
+            self.write_console("[!] Invalid target.")
             return
 
         self.is_scanning = True
@@ -153,9 +153,9 @@ class ReconView(BaseView):
         )
 
     def _on_stop_scan(self):
-        # Deshabilitar al instante para evitar doble pulsación; el on_finish del
-        # escaneo restaurará los botones cuando el proceso muera (pkill).
-        if self.btn_detener and self.btn_detener.winfo_exists():
-            self.btn_detener.config(style='Gray.TButton')
-            self.btn_detener.state(['disabled'])
+        # Disable immediately to prevent double taps; the scan's on_finish
+        # callback restores the buttons once the process terminates (pkill).
+        if self.btn_stop and self.btn_stop.winfo_exists():
+            self.btn_stop.config(style='Gray.TButton')
+            self.btn_stop.state(['disabled'])
         self.services.recon.stop_scan(on_output=self.write_console)

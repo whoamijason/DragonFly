@@ -1,6 +1,6 @@
 """
-dragonfly/services - Capa de lógica de negocio y ataques ofensivos.
-Exporta todos los servicios independientes y un contenedor centralizado.
+dragonfly/services - Business logic and network auditing service layer.
+Exports all independent services and a centralized service container.
 """
 
 from dragonfly.services.recon_service import ReconService
@@ -20,8 +20,8 @@ from dragonfly.core.process_manager import ProcessManager
 
 class ServiceContainer:
     """
-    Contenedor unificado para acceder a todos los servicios de DragonFly
-    compartiendo el mismo ejecutor de comandos y gestor de procesos.
+    Unified container providing access to all DragonFly services
+    sharing the same command executor and process manager.
     """
 
     def __init__(self, executor: CommandExecutor = None, process_manager: ProcessManager = None):

@@ -9,11 +9,11 @@ import serial.tools.list_ports
 
 class Sub1GHzController:
     """
-    Maneja la conexión serie con el ESP32 (firmware SubGHz_Firmware.ino).
-    Inicia un hilo lector en segundo plano y ofrece métodos para comandos RF.
+    Manages the serial connection with the ESP32 (SubGHz_Firmware.ino firmware).
+    Starts a background reader thread and provides methods for RF commands.
     """
 
-    # Posibles pares VID:PID de adaptadores USB-Serie comunes en ESP32
+    # Common USB-Serial adapter VID:PID pairs used with ESP32 boards
     _KNOWN_VID_PID = [
         (0x10C4, 0xEA60),  # Silabs CP210x
         (0x1A86, 0x7523),  # Qinheng CH340
@@ -22,9 +22,9 @@ class Sub1GHzController:
 
     def __init__(self, port=None, baudrate=115200, callback=None):
         """
-        :param port:     Puerto serie (ej. '/dev/ttyUSB0'). None -> autodetección.
-        :param baudrate: Velocidad en baudios (por defecto 115200).
-        :param callback: Función a la que se pasan mensajes de log (se llamará desde el hilo lector).
+        :param port:     Serial port (e.g., '/dev/ttyUSB0'). None -> auto-detect.
+        :param baudrate: Baud rate (default 115200).
+        :param callback: Log callback function (invoked from the reader thread).
         """
         self.baudrate = baudrate
         self.callback = callback
@@ -32,37 +32,37 @@ class Sub1GHzController:
         self.running = False
         self.reader_thread = None
 
-        # Autodetectar puerto si no se especifica
+        # Auto-detect port if not provided
         if port is None:
             port = self._detect_esp32_port()
 
         if port is None:
-            self._log("[!] No se detectó ningún adaptador serie USB compatible.")
+            self._log("[!] No compatible USB serial adapter detected.")
             return
 
         try:
             self.ser = serial.Serial(port, baudrate, timeout=1)
-            # Pequeña pausa para que el ESP32 termine de iniciar
+            # Short pause to let the ESP32 finish booting
             time.sleep(1.0)
-            self._log(f"[+] Conectado al ESP32 en {port}")
+            self._log(f"[+] Connected to ESP32 on {port}")
         except serial.SerialException as e:
-            self._log(f"[!] Error al abrir {port}: {e}")
+            self._log(f"[!] Error opening {port}: {e}")
             self.ser = None
             return
 
-        # Iniciar hilo lector
+        # Start reader thread
         self.running = True
         self.reader_thread = threading.Thread(target=self._read_serial, daemon=True)
         self.reader_thread.start()
 
     # ------------------------------------------------------------------
-    # Autodetección inteligente del puerto
+    # Smart port auto-detection
     # ------------------------------------------------------------------
     @staticmethod
     def _detect_esp32_port():
-        """Busca un puerto serie que parezca un ESP32."""
+        """Finds a serial port that looks like an ESP32."""
         ports = serial.tools.list_ports.comports()
-        # Prioridad: primero ttyUSB, luego ttyACM, luego por VID/PID
+        # Priority: ttyUSB first, then ttyACM, then known VID/PID
         for p in ports:
             if 'ttyUSB' in p.device or 'ttyACM' in p.device:
                 return p.device
@@ -75,10 +75,10 @@ class Sub1GHzController:
         return None
 
     # ------------------------------------------------------------------
-    # Hilo de lectura continua del puerto serie
+    # Continuous serial reader thread
     # ------------------------------------------------------------------
     def _read_serial(self):
-        """Lee líneas del ESP32 y procesa tramas DATA:HEX:."""
+        """Reads lines from the ESP32 and processes DATA:HEX: frames."""
         while self.running and self.ser and self.ser.is_open:
             try:
                 if self.ser.in_waiting == 0:
@@ -93,10 +93,10 @@ class Sub1GHzController:
                 if not line_str:
                     continue
 
-                # Mostrar siempre lo que llega (útil para depuración)
+                # Always display incoming lines (useful for debugging)
                 self._log(f"[ESP32] {line_str}")
 
-                # Procesar tramas de datos capturados
+                # Process captured data frames
                 if line_str.startswith("DATA:HEX:"):
                     parts = line_str.split(':', 2)
                     if len(parts) >= 3:
@@ -104,43 +104,43 @@ class Sub1GHzController:
                         self._save_capture(hex_code)
 
             except (serial.SerialException, OSError) as e:
-                self._log(f"[!] Error lectura serie: {e}")
-                time.sleep(1)  # esperar antes de reintentar
+                self._log(f"[!] Serial read error: {e}")
+                time.sleep(1)  # wait before retrying
             except Exception as e:
-                self._log(f"[!] Excepción en hilo lector: {e}")
+                self._log(f"[!] Reader thread exception: {e}")
 
-        self._log("[*] Hilo lector terminado.")
+        self._log("[*] Reader thread terminated.")
 
     # ------------------------------------------------------------------
-    # Guardado de capturas en Resultados_RF/
+    # Save captures to Results_RF/
     # ------------------------------------------------------------------
     def _save_capture(self, hex_data):
-        """Guarda el código hexadecimal en un archivo con marca de tiempo."""
+        """Saves the hexadecimal code to a timestamped file."""
         try:
-            os.makedirs("Resultados_RF", exist_ok=True)
+            os.makedirs("Results_RF", exist_ok=True)
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            filename = f"Capturas-{timestamp}.txt"
-            filepath = os.path.join("Resultados_RF", filename)
+            filename = f"Captures-{timestamp}.txt"
+            filepath = os.path.join("Results_RF", filename)
             with open(filepath, "w") as f:
                 f.write(hex_data + "\n")
-            self._log(f"[✓] Código guardado en {filepath}")
+            self._log(f"[✓] Code saved to {filepath}")
         except Exception as e:
-            self._log(f"[!] Error al guardar captura: {e}")
+            self._log(f"[!] Error saving capture: {e}")
 
     # ------------------------------------------------------------------
-    # Envío de comandos al ESP32
+    # Send commands to ESP32
     # ------------------------------------------------------------------
     def _send(self, cmd):
-        """Envía una línea de comando (sin \n, se añade aquí)."""
+        """Sends a command line (newline appended automatically)."""
         if not self.ser or not self.ser.is_open:
-            self._log("[!] Puerto serie no disponible.")
+            self._log("[!] Serial port unavailable.")
             return
         try:
             self.ser.write((cmd + "\n").encode('utf-8'))
             self.ser.flush()
             self._log(f"[CMD] {cmd}")
         except serial.SerialException as e:
-            self._log(f"[!] Error al enviar '{cmd}': {e}")
+            self._log(f"[!] Error sending '{cmd}': {e}")
 
     def start_sniff(self):
         self._send("CMD:SNIFF:433")
@@ -157,26 +157,23 @@ class Sub1GHzController:
     def transmit_hex(self, hex_data, freq="433"):
         self._send(f"CMD:SEND:{freq}:{hex_data}")
 
-    def start_sniff(self):
-        self._send("CMD:SNIFF:433")
-
     # ------------------------------------------------------------------
-    # Cierre limpio
+    # Clean shutdown
     # ------------------------------------------------------------------
     def close(self):
-        """Detiene el hilo lector y cierra el puerto."""
+        """Stops the reader thread and closes the serial port."""
         self.running = False
         if self.reader_thread and self.reader_thread.is_alive():
             self.reader_thread.join(timeout=2)
         if self.ser and self.ser.is_open:
             try:
                 self.ser.close()
-                self._log("[*] Puerto serie cerrado.")
+                self._log("[*] Serial port closed.")
             except Exception as e:
-                self._log(f"[!] Error al cerrar puerto: {e}")
+                self._log(f"[!] Error closing port: {e}")
 
     # ------------------------------------------------------------------
-    # Utilidad de logging interna
+    # Internal logging helper
     # ------------------------------------------------------------------
     def _log(self, message):
         if self.callback:
@@ -188,17 +185,17 @@ class Sub1GHzController:
             print(message)
 
 
-# Pequeña prueba autónoma (ejecutar directamente si se desea)
+# Small standalone test (run directly if desired)
 if __name__ == "__main__":
     def print_cb(msg):
         print(f"UI: {msg}")
 
     ctrl = Sub1GHzController(callback=print_cb)
     if ctrl.ser is None:
-        print("No se pudo conectar.")
+        print("Could not connect.")
         exit(1)
 
-    print("Enviando sniff...")
+    print("Sending sniff...")
     ctrl.start_sniff()
     time.sleep(3)
     ctrl.stop_all()

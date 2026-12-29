@@ -1,6 +1,6 @@
 """
-dragonfly/services/mac_service.py - Servicio de manipulación y spoofing de direcciones MAC.
-Soporta macchanger aleatorio, restablecimiento de fábrica, mismo fabricante y MAC personalizada.
+dragonfly/services/mac_service.py - MAC address inspection and management service.
+Supports randomized MAC, factory reset, same-vendor OUI, and custom MAC assignment.
 """
 
 import re
@@ -10,53 +10,53 @@ from dragonfly.core.hardware import get_network_interfaces
 
 class MacService:
     """
-    Gestiona la verificación y cambio de dirección física (MAC) en tarjetas de red.
+    Manages inspection and modification of hardware (MAC) addresses on network interfaces.
     """
 
-    PATRON_MAC = r"^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$"
+    MAC_PATTERN = r"^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$"
 
     def __init__(self, executor: CommandExecutor = None):
         self.executor = executor or CommandExecutor()
 
     def get_interfaces(self):
-        """Retorna las interfaces disponibles para manipular."""
+        """Returns available network interfaces."""
         return get_network_interfaces()
 
     @classmethod
     def validate_mac(cls, mac: str) -> bool:
-        """Valida que una cadena cumpla el formato de dirección MAC de 48 bits."""
+        """Validates that a string matches a 48-bit MAC address format."""
         if not mac:
             return False
-        return bool(re.match(cls.PATRON_MAC, mac.strip()))
+        return bool(re.match(cls.MAC_PATTERN, mac.strip()))
 
     def show_status(self, iface: str, on_output=None, on_finish=None):
-        """Muestra el estado actual y la MAC permanente de la interfaz."""
+        """Shows the current and permanent hardware MAC address of the interface."""
         cmd = f"sudo macchanger -s {iface}"
         return self.executor.run_async(cmd, on_output=on_output, on_finish=on_finish)
 
     def set_random(self, iface: str, on_output=None, on_finish=None):
-        """Asigna una dirección MAC totalmente aleatoria."""
+        """Assigns a fully randomized MAC address."""
         cmd = f"sudo ifconfig {iface} down && sudo macchanger -r {iface} && sudo ifconfig {iface} up"
         return self.executor.run_async(cmd, on_output=on_output, on_finish=on_finish)
 
     def reset_original(self, iface: str, on_output=None, on_finish=None):
-        """Restablece la dirección MAC de fábrica grabada en el hardware."""
+        """Restores the factory hardware MAC address."""
         cmd = f"sudo ifconfig {iface} down && sudo macchanger -p {iface} && sudo ifconfig {iface} up"
         return self.executor.run_async(cmd, on_output=on_output, on_finish=on_finish)
 
     def set_same_vendor(self, iface: str, on_output=None, on_finish=None):
-        """Genera una MAC aleatoria conservando el prefijo OUI del fabricante original."""
+        """Generates a random MAC address while preserving the original vendor OUI prefix."""
         cmd = f"sudo ifconfig {iface} down && sudo macchanger -a {iface} && sudo ifconfig {iface} up"
         return self.executor.run_async(cmd, on_output=on_output, on_finish=on_finish)
 
     def set_custom(self, iface: str, custom_mac: str, on_output=None, on_finish=None):
         """
-        Asigna una dirección MAC específica tras validar su sintaxis.
+        Assigns a specific MAC address after validating its syntax.
         """
         mac_clean = custom_mac.strip() if custom_mac else ""
         if not self.validate_mac(mac_clean):
             if on_output:
-                on_output(f"[!] Formato de MAC inválido: '{custom_mac}'. Use formato XX:XX:XX:XX:XX:XX.")
+                on_output(f"[!] Invalid MAC format: '{custom_mac}'. Use format XX:XX:XX:XX:XX:XX.")
             if on_finish:
                 on_finish(-1)
             return None
