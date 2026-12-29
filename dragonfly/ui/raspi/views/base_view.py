@@ -1,5 +1,5 @@
 """
-dragonfly/ui/raspi/views/base_view.py - Clase base para las vistas de Raspberry Pi (Tkinter).
+dragonfly/ui/raspi/views/base_view.py - Base class for Raspberry Pi views (Tkinter).
 """
 
 import threading
@@ -9,7 +9,7 @@ from tkinter import ttk
 
 class BaseView:
     """
-    Vista base con métodos de acceso a la aplicación principal, contenedor y consola.
+    Base view providing helper methods to access the main app, container, and console.
     """
 
     def __init__(self, app):
@@ -18,27 +18,27 @@ class BaseView:
         self.main_frame = app.main_frame
 
     def render(self):
-        """Método abstracto a implementar por cada vista."""
+        """Abstract method to be implemented by each view."""
         raise NotImplementedError
 
     def clear_frame(self):
-        """Limpia el contenedor principal."""
-        self.app.limpiar_main_frame()
+        """Clears the main container."""
+        self.app.clear_main_frame()
 
     def add_back_button(self, callback):
-        """Agrega botón de retroceso superior."""
-        self.app.agregar_boton_atras(callback)
+        """Adds the top-left Back button."""
+        self.app.add_back_button(callback)
 
     def show_console(self, parent=None):
-        """Empaca la terminal gráfica en el contenedor indicado o el principal."""
-        self.app.mostrar_consola(parent=parent)
+        """Packs the graphical console into the specified container or the main frame."""
+        self.app.show_console(parent=parent)
 
     def write_console(self, text: str):
-        """Envía una línea al búfer de consola."""
-        self.app.escribir_consola(text)
+        """Sends a line to the console buffer."""
+        self.app.write_console(text)
 
     def run_on_ui(self, callback):
-        """Invoca la función en el hilo de la GUI de forma segura entre hilos."""
+        """Invokes a callback on the GUI thread in a thread-safe manner."""
         if threading.current_thread() is threading.main_thread():
             callback()
         elif hasattr(self.app, '_ui_queue'):

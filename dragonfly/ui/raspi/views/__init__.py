@@ -1,9 +1,9 @@
 """
-dragonfly/ui/raspi/views - Vistas modulares para la edición Raspberry Pi.
+dragonfly/ui/raspi/views - Modular views for the Raspberry Pi edition.
 """
 
 from dragonfly.ui.raspi.views.base_view import BaseView
-from dragonfly.ui.raspi.views.inicio_view import InicioView
+from dragonfly.ui.raspi.views.home_view import HomeView
 from dragonfly.ui.raspi.views.recon_view import ReconView
 from dragonfly.ui.raspi.views.mac_view import MacView
 from dragonfly.ui.raspi.views.wifi_view import WiFiView
@@ -15,7 +15,7 @@ from dragonfly.ui.raspi.views.explorer_view import ExplorerView
 
 __all__ = [
     "BaseView",
-    "InicioView",
+    "HomeView",
     "ReconView",
     "MacView",
     "WiFiView",

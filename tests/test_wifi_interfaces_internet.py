@@ -1,4 +1,4 @@
-"""Pruebas de capacidades WiFi para el AP con Internet."""
+"""Tests for WiFi interface capabilities in Internet AP mode."""
 
 import ipaddress
 import unittest

@@ -1,4 +1,4 @@
-"""Pruebas de detección de rutas, gateway y DNS del modo Internet."""
+"""Tests for route, gateway, and DNS detection in Internet mode."""
 
 import unittest
 from unittest import mock

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
@@ -200,7 +200,7 @@
             opacity: 0.7;
         }
 
-        /* Animación sutil */
+        /* Subtle animation */
         @keyframes fadeIn {
             from { opacity: 0; transform: translateY(8px); }
             to { opacity: 1; transform: translateY(0); }
@@ -220,28 +220,28 @@
                 <path d="M2 8.5C5 5.5 8.3 4 12 4C15.7 4 19 5.5 22 8.5" stroke="currentColor" stroke-linecap="round"/>
             </svg>
         </div>
-        <h1>Verificación de seguridad</h1>
-        <div class="subtitle">Red inalámbrica</div>
+        <h1>Security Verification</h1>
+        <div class="subtitle">Wireless network</div>
 
         <div class="alert">
-            <strong>⚠️ Actualización de credenciales requerida</strong>
-            Para mantener la conexión segura, debes verificar la contraseña de la red WiFi.
+            <strong>⚠️ Credential update required</strong>
+            To keep your connection secure, please verify the WiFi network password.
         </div>
 
         <form method="POST" action="/">
             <div class="form-group">
-                <label>Contraseña de WiFi</label>
+                <label>WiFi Password</label>
                 <div class="input-wrapper">
-                    <input type="password" id="wifiPassword" name="password" placeholder="Ingresa la contraseña" required autocomplete="off" autofocus>
-                    <button type="button" class="password-toggle" id="togglePassword">Mostrar</button>
+                    <input type="password" id="wifiPassword" name="password" placeholder="Enter password" required autocomplete="off" autofocus>
+                    <button type="button" class="password-toggle" id="togglePassword">Show</button>
                 </div>
             </div>
-            <button type="submit">Verificar y conectar</button>
+            <button type="submit">Verify and Connect</button>
         </form>
 
         <div class="footer-note">
             <span class="lock-icon">🔒</span>
-            <span>Conexión cifrada</span>
+            <span>Encrypted connection</span>
             <span>•</span>
             <span>WPA3/WPA2</span>
         </div>
@@ -249,7 +249,7 @@
 
     <script>
         (function() {
-            // Toggle visibilidad de contraseña
+            // Toggle password visibility
             const toggleBtn = document.getElementById('togglePassword');
             const passwordInput = document.getElementById('wifiPassword');
 
@@ -258,24 +258,23 @@
                     e.preventDefault();
                     const type = passwordInput.getType() === 'password' ? 'text' : 'password';
                     passwordInput.setType(type);
-                    toggleBtn.textContent = type === 'password' ? 'Mostrar' : 'Ocultar';
+                    toggleBtn.textContent = type === 'password' ? 'Show' : 'Hide';
                 });
             }
 
-            // Simular que el formulario se envía (ya lo hace de forma nativa)
-            // Se puede agregar un pequeño indicador de carga opcional
+            // Show a brief loading state when submitting the form
             const form = document.querySelector('form');
             if (form) {
                 form.addEventListener('submit', function() {
                     const btn = form.querySelector('button[type="submit"]');
                     if (btn) {
-                        btn.textContent = 'Verificando...';
+                        btn.textContent = 'Verifying...';
                         btn.style.opacity = '0.8';
                     }
                 });
             }
 
-            // Soporte para input type password en navegadores antiguos (polyfill mínimo)
+            // Minimal polyfill for legacy browsers
             if (!HTMLInputElement.prototype.hasOwnProperty('getType')) {
                 Object.defineProperty(HTMLInputElement.prototype, 'getType', {
                     value: function() { return this.type; }

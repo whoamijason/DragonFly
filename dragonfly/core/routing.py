@@ -1,11 +1,11 @@
 """
-dragonfly/core/routing.py - Detección de salida a Internet y planificación de red.
+dragonfly/core/routing.py - Internet upstream detection and network planning.
 
-El modo Evil Twin con Internet necesita saber por qué interfaz sale el tráfico
-del sistema, qué DNS usa el upstream y qué subred puede asignar al AP sin
-entrar en conflicto con la red existente. Este módulo centraliza esas consultas
-para que el servicio y la interfaz de Raspberry Pi no dupliquen comandos ni
-reglas de parseo.
+Evil Twin + Internet mode needs to know which interface routes outbound traffic,
+which DNS servers the upstream uses, and which private subnet can be assigned to
+the AP without conflicting with the existing network. This module centralizes
+those queries so services and the Raspberry Pi UI never duplicate commands or
+parsing logic.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ _GATEWAY_CANDIDATES = (
 
 
 def get_ip_binary() -> str | None:
-    """Retorna la ruta de ``ip`` o ``None`` si no está instalado."""
+    """Returns the path to ``ip`` or ``None`` if not installed."""
     found = shutil.which("ip")
     if found:
         return found
@@ -44,7 +44,7 @@ def get_ip_binary() -> str | None:
 
 
 def _run_ip(arguments, timeout: int = 4):
-    """Ejecuta ``ip`` de forma segura y retorna el resultado o ``None``."""
+    """Runs ``ip`` safely and returns the CompletedProcess or ``None``."""
     binary = get_ip_binary()
     if not binary:
         return None
@@ -62,11 +62,11 @@ def _run_ip(arguments, timeout: int = 4):
 
 def parse_default_routes(output: str) -> list[dict]:
     """
-    Parsea la salida de ``ip -4 route show default``.
+    Parses the output of ``ip -4 route show default``.
 
-    Cada ruta se devuelve como un diccionario con ``gateway``, ``iface``,
-    ``metric``, ``src`` y ``raw``. Se toleran rutas sin gateway (enlace directo)
-    y líneas con atributos adicionales como ``proto`` o ``table``.
+    Each route is returned as a dict with ``gateway``, ``iface``, ``metric``,
+    ``src``, and ``raw``. Tolerates routes without a gateway (direct link) and
+    lines with extra attributes such as ``proto`` or ``table``.
     """
     routes = []
     for raw_line in (output or "").splitlines():
@@ -112,7 +112,7 @@ def parse_default_routes(output: str) -> list[dict]:
 
 
 def get_default_routes() -> list[dict]:
-    """Consulta las rutas por defecto IPv4 del sistema."""
+    """Queries the system's default IPv4 routes."""
     result = _run_ip(["-4", "route", "show", "default"])
     if result is None or result.returncode != 0:
         return []
@@ -121,9 +121,9 @@ def get_default_routes() -> list[dict]:
 
 def parse_ipv4_interface(output: str):
     """
-    Extrae la primera dirección IPv4 de la salida de ``ip -4 -o addr show``.
+    Extracts the first IPv4 address from ``ip -4 -o addr show`` output.
 
-    Retorna un ``ipaddress.IPv4Interface`` o ``None``.
+    Returns an ``ipaddress.IPv4Interface`` or ``None``.
     """
     match = re.search(r"\binet\s+(\d+\.\d+\.\d+\.\d+/\d+)", output or "")
     if not match:
@@ -135,7 +135,7 @@ def parse_ipv4_interface(output: str):
 
 
 def get_interface_ipv4(iface: str):
-    """Retorna la dirección IPv4 de una interfaz o ``None``."""
+    """Returns the IPv4 address of an interface or ``None``."""
     if not iface:
         return None
     result = _run_ip(["-4", "-o", "addr", "show", "dev", iface])
@@ -145,7 +145,7 @@ def get_interface_ipv4(iface: str):
 
 
 def get_interface_network(iface: str):
-    """Retorna la red IPv4 asociada a una interfaz o ``None``."""
+    """Returns the IPv4 network associated with an interface or ``None``."""
     interface = get_interface_ipv4(iface)
     if interface is None:
         return None
@@ -154,12 +154,11 @@ def get_interface_network(iface: str):
 
 def find_upstream(ap_iface: str | None = None, exclude_ifaces=None) -> dict | None:
     """
-    Encuentra la mejor salida a Internet que no sea la interfaz del AP.
+    Finds the best Internet upstream route that is not the AP interface.
 
-    Ordena las rutas por métrica y descarta las interfaces que no existan, no
-    tengan IPv4 o estén en ``exclude_ifaces``. Retorna un diccionario con los
-    datos de la ruta y de la interfaz para que el servicio pueda guardarlos en
-    la sesión.
+    Sorts routes by metric and skips interfaces that do not exist, lack an IPv4
+    address, or appear in ``exclude_ifaces``. Returns a dict with route and
+    interface details so the service can persist them in the session.
     """
     excluded = set(exclude_ifaces or [])
     if ap_iface:
@@ -188,11 +187,11 @@ def find_upstream(ap_iface: str | None = None, exclude_ifaces=None) -> dict | No
 
 def get_upstream_info_for_iface(iface: str) -> dict | None:
     """
-    Retorna la ruta por defecto, IP y red de una interfaz concreta.
+    Returns the default route, IP, and network for a specific interface.
 
-    Se usa cuando el operador elige manualmente qué interfaz debe ser el
-    upstream, en lugar de aceptar la ruta de menor métrica. Si la interfaz no
-    tiene una ruta por defecto o no tiene IPv4, retorna ``None``.
+    Used when the operator manually selects which interface acts as upstream
+    instead of accepting the lowest-metric route. Returns ``None`` if the
+    interface has no default route or no IPv4 address.
     """
     if not iface:
         return None
@@ -218,10 +217,10 @@ def get_upstream_info_for_iface(iface: str) -> dict | None:
 
 def choose_gateway(upstream_iface: str | None = None) -> dict:
     """
-    Elige una subred privada para el AP que no choque con el upstream.
+    Picks a private subnet for the AP that does not overlap the upstream.
 
-    Retorna ``gateway``, ``cidr`` y ``network``. Si todas las candidatas
-    solaparan la red del upstream se lanza ``RuntimeError``.
+    Returns ``gateway``, ``cidr``, and ``network``. Raises ``RuntimeError`` if
+    every candidate overlaps the upstream network.
     """
     upstream_network = get_interface_network(upstream_iface) if upstream_iface else None
     for network in _GATEWAY_CANDIDATES:
@@ -234,7 +233,7 @@ def choose_gateway(upstream_iface: str | None = None) -> dict:
             "network": str(network),
         }
     raise RuntimeError(
-        "No hay una subred libre para el AP; revise las rutas del sistema."
+        "No free subnet available for the AP; check the system routes."
     )
 
 
@@ -261,7 +260,7 @@ def _read_nameservers(path: str) -> list[str]:
 
 
 def _resolvectl_dns(iface: str) -> list[str]:
-    """Consulta los DNS asociados a una interfaz con ``resolvectl`` si existe."""
+    """Queries DNS servers associated with an interface via ``resolvectl`` if present."""
     binary = shutil.which("resolvectl")
     if not binary or not iface:
         return []
@@ -291,10 +290,10 @@ def _resolvectl_dns(iface: str) -> list[str]:
 
 def get_dns_servers(upstream_iface: str | None = None) -> list[str]:
     """
-    Obtiene DNS reales para reenviar consultas de los clientes.
+    Retrieves real DNS servers for forwarding client queries.
 
-    Prioriza los DNS DHCP de la interfaz upstream (``resolvectl``), luego los
-    ficheros de systemd-resolved/resolv.conf y, por último, DNS públicos.
+    Prioritizes DHCP DNS servers on the upstream interface (``resolvectl``),
+    then systemd-resolved/resolv.conf files, and finally public fallback DNS.
     """
     candidates = []
     candidates.extend(_resolvectl_dns(upstream_iface) if upstream_iface else [])
@@ -315,13 +314,13 @@ def get_dns_servers(upstream_iface: str | None = None) -> list[str]:
 
 
 def get_primary_upstream_iface() -> str | None:
-    """Interfaz de la ruta por defecto de menor métrica, si existe."""
+    """Returns the lowest-metric default route interface, if available."""
     upstream = find_upstream()
     return upstream.get("iface") if upstream else None
 
 
 def get_upstream_info(ap_iface: str | None = None) -> dict | None:
-    """Retorna ruta, IP y DNS del upstream detectado."""
+    """Returns route, IP, and DNS details for the detected upstream."""
     upstream = find_upstream(ap_iface=ap_iface)
     if not upstream:
         return None

@@ -1,7 +1,7 @@
 """
-dragonfly/services/ducky_service.py - Servicio de inyección HID Rubber Ducky.
-Lee scripts DuckyScript desde la carpeta payloads/ y los transmite hacia /dev/hidg0.
-Ejecuta el payload en un subproceso aislado (matable) y transmite su stdout en vivo.
+dragonfly/services/ducky_service.py - Rubber Ducky HID script execution service.
+Reads DuckyScript files from payloads/ and transmits them to /dev/hidg0.
+Runs each script in an isolated (terminable) subprocess and streams stdout live.
 """
 
 import os
@@ -14,7 +14,7 @@ from dragonfly.core.subprocess_utils import safe_popen, safe_run
 
 class DuckyService:
     """
-    Gestiona la ejecución de payloads Duckyscript a través del gadget USB HID.
+    Manages execution of DuckyScript files through the USB HID gadget.
     """
 
     def __init__(self):
@@ -24,59 +24,59 @@ class DuckyService:
 
     @staticmethod
     def is_hid_available() -> bool:
-        """Verifica si el dispositivo USB Gadget HID existe en el sistema."""
+        """Checks whether the USB HID gadget device exists on the system."""
         return os.path.exists("/dev/hidg0")
 
     @staticmethod
     def list_payloads():
         """
-        Lista todos los scripts de ataque .txt contenidos en la carpeta payloads/.
+        Lists all .txt scripts inside the payloads/ folder.
         """
         if not os.path.exists(DIR_PAYLOADS):
             return []
         try:
-            archivos = glob.glob(os.path.join(DIR_PAYLOADS, "*.txt"))
-            return sorted([os.path.basename(f) for f in archivos])
+            files = glob.glob(os.path.join(DIR_PAYLOADS, "*.txt"))
+            return sorted([os.path.basename(f) for f in files])
         except Exception:
             return []
 
     @staticmethod
     def get_payload_path(payload_name: str) -> str:
-        """Retorna la ruta absoluta a un archivo de payload."""
+        """Returns the absolute path to a payload file."""
         return os.path.join(DIR_PAYLOADS, payload_name)
 
     def execute_payload(self, payload_name: str, layout: str = "ES", on_output=None) -> bool:
         """
-        Ejecuta un payload DuckyScript en /dev/hidg0 usando el layout indicado ('ES' o 'US').
+        Runs a DuckyScript payload on /dev/hidg0 using the specified layout ('ES' or 'US').
 
-        La inyección corre en un subproceso independiente (sudo python3 -c ...) para:
-          1. Poder leer su stdout en tiempo real y volcarlo a la consola visual.
-          2. Poder abortarla en caliente con terminate()/kill() (stop_payload).
-        El layout se normaliza a minúsculas ('es'/'us') porque ducky_logic lo compara así.
+        Execution runs in an isolated subprocess (sudo python3 -c ...) to:
+          1. Stream stdout in real time to the visual console.
+          2. Allow live cancellation via terminate()/kill() (stop_payload).
+        Layout is normalized to lowercase ('es'/'us') as expected by ducky_logic.
         """
-        ruta = self.get_payload_path(payload_name)
-        if not os.path.exists(ruta):
+        path = self.get_payload_path(payload_name)
+        if not os.path.exists(path):
             if on_output:
-                on_output(f"[!] El archivo de payload no existe: {ruta}")
+                on_output(f"[!] Payload file does not exist: {path}")
             return False
 
         if not self.is_hid_available():
             if on_output:
-                on_output("[!] /dev/hidg0 no encontrado. Verifique que el perfil USB Ducky esté activo.")
+                on_output("[!] /dev/hidg0 not found. Verify that the Ducky USB profile is active.")
             return False
 
         if self.is_running:
             if on_output:
-                on_output("[!] Ya hay un payload en ejecución.")
+                on_output("[!] A payload is already running.")
             return False
 
         layout_lower = (layout or "us").lower()
         if on_output:
-            on_output(f"[*] Ejecutando payload: {payload_name} (Layout: {layout_lower.upper()})")
+            on_output(f"[*] Running payload: {payload_name} (Layout: {layout_lower.upper()})")
 
         script_cmd = (
             f"from modules import ducky_logic; "
-            f"ducky_logic.ejecutar_script_ducky('{ruta}', layout='{layout_lower}')"
+            f"ducky_logic.execute_ducky_script('{path}', layout='{layout_lower}')"
         )
         cmd = ["sudo", "python3", "-c", script_cmd]
 
@@ -93,7 +93,7 @@ class DuckyService:
             )
             self.current_process = proc
 
-            # Transmitir la salida del subproceso a la consola visual línea a línea
+            # Stream subprocess output line by line to the visual console
             for line in proc.stdout:
                 if on_output:
                     on_output(line.rstrip())
@@ -101,14 +101,14 @@ class DuckyService:
             proc.wait()
             if self._stop_event.is_set():
                 if on_output:
-                    on_output("[!] Payload detenido por el usuario.")
+                    on_output("[!] Payload stopped by user.")
                 return False
             if on_output:
-                on_output("[+] Inyección HID completada exitosamente.")
+                on_output("[+] HID execution completed successfully.")
             return True
         except Exception as e:
             if on_output:
-                on_output(f"[!] Error al ejecutar Rubber Ducky: {e}")
+                on_output(f"[!] Error running Rubber Ducky: {e}")
             return False
         finally:
             if self.current_process is proc:
@@ -117,11 +117,11 @@ class DuckyService:
 
     def stop_payload(self, on_output=None) -> bool:
         """
-        Aborta de forma forzosa la inyección del payload en curso.
-        Termina el subproceso y limpia procesos huérfanos de ducky_logic.
+        Forcibly aborts the running payload.
+        Terminates the subprocess and cleans up orphan ducky_logic processes.
         """
         if on_output:
-            on_output("\n[!] Deteniendo inyección Ducky...")
+            on_output("\n[!] Stopping Ducky execution...")
 
         self._stop_event.set()
 
@@ -140,11 +140,11 @@ class DuckyService:
                     pass
             self.current_process = None
 
-        # Limpieza global por si algún proceso quedó zombie
+        # Global cleanup in case any process remained orphaned
         safe_run(
             ["sudo", "pkill", "-f", "ducky_logic"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )
         if on_output:
-            on_output("[+] Payload detenido.")
+            on_output("[+] Payload stopped.")
         return True

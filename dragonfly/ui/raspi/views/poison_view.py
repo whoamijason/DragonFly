@@ -1,5 +1,5 @@
 """
-dragonfly/ui/raspi/views/poison_view.py - Vista de envenenamiento de red USB (PoisonTap) para Raspberry Pi.
+dragonfly/ui/raspi/views/poison_view.py - USB network poisoning (PoisonTap) view for Raspberry Pi.
 """
 
 import tkinter as tk
@@ -11,70 +11,70 @@ from dragonfly.config import BASE_DIR_POISON
 
 class PoisonView(BaseView):
     """
-    Vista táctil para controlar el ataque de envenenamiento de red USB (PoisonTap).
+    Touch view to control the USB network poisoning attack (PoisonTap).
     """
 
     def __init__(self, app):
         super().__init__(app)
-        self.btn_lanzar = None
-        self.btn_detener = None
+        self.btn_start = None
+        self.btn_stop = None
 
     def render(self):
-        """Menú de control de PoisonTap."""
+        """PoisonTap control menu."""
         self.clear_frame()
-        self.add_back_button(self.app.views['inicio'].render)
+        self.add_back_button(self.app.views['home'].render)
 
-        ttk.Label(self.main_frame, text="POISON (RED USB)", style='Title.TLabel').pack(pady=2)
+        ttk.Label(self.main_frame, text="POISON (USB NET)", style='Title.TLabel').pack(pady=2)
 
         scroll = ScrollableFrame(self.main_frame)
         scroll.pack(fill='both', expand=True, padx=2, pady=2)
 
-        self.btn_lanzar = scroll.add_button(
-            "Lanzar Ataque Poison",
+        self.btn_start = scroll.add_button(
+            "Start Poison Attack",
             self._on_start_attack,
             style='Danger.TButton',
             width=28
         )
-        self.btn_detener = scroll.add_button(
-            "Detener Ataque",
+        self.btn_stop = scroll.add_button(
+            "Stop Attack",
             self._on_stop_attack,
             style='Gray.TButton',
             width=28
         )
-        # El botón Detener inicia bloqueado en gris
-        if self.btn_detener:
-            self.btn_detener.state(['disabled'])
+        # Stop button starts disabled in gray
+        if self.btn_stop:
+            self.btn_stop.state(['disabled'])
 
-        scroll.add_button("Explorar Logs Guardados", lambda: self.app.views['explorer'].show_sessions(BASE_DIR_POISON, "Logs Poison", self.render), style='Gray.TButton', width=28)
+        scroll.add_button("Browse Saved Logs", lambda: self.app.views['explorer'].show_sessions(BASE_DIR_POISON, "Poison Logs", self.render), style='Gray.TButton', width=28)
 
         self.show_console(parent=scroll.scrollable_frame)
 
-        # Si se vuelve a entrar a la vista con el ataque activo, reflejar el estado
+        # If re-entering the view while an attack is active, reflect the running state
         if self.services.poison.is_running:
             self._apply_attack_state(True)
 
     def _apply_attack_state(self, running: bool):
-        """Alterna visualmente los botones Lanzar/Detener según el estado del ataque."""
-        if self.btn_lanzar and self.btn_lanzar.winfo_exists():
+        """Visually toggles Start/Stop buttons according to the attack state."""
+        if self.btn_start and self.btn_start.winfo_exists():
             if running:
-                self.btn_lanzar.config(style='Gray.TButton')
-                self.btn_lanzar.state(['disabled'])
+                self.btn_start.config(style='Gray.TButton')
+                self.btn_start.state(['disabled'])
             else:
-                self.btn_lanzar.config(style='Danger.TButton')
-                self.btn_lanzar.state(['!disabled'])
-        if self.btn_detener and self.btn_detener.winfo_exists():
+                self.btn_start.config(style='Danger.TButton')
+                self.btn_start.state(['!disabled'])
+        if self.btn_stop and self.btn_stop.winfo_exists():
             if running:
-                self.btn_detener.config(style='Danger.TButton')
-                self.btn_detener.state(['!disabled'])
+                self.btn_stop.config(style='Danger.TButton')
+                self.btn_stop.state(['!disabled'])
             else:
-                self.btn_detener.config(style='Gray.TButton')
-                self.btn_detener.state(['disabled'])
+                self.btn_stop.config(style='Gray.TButton')
+                self.btn_stop.state(['disabled'])
 
     def _on_start_attack(self):
         if self.services.poison.is_running:
             return
 
-        # Bloquear Lanzar y habilitar Detener ANTES de arrancar el ataque
+        # Lock Start and enable Stop BEFORE launching the attack
         self._apply_attack_state(True)
 
         started = self.services.poison.start_attack(
@@ -85,10 +85,10 @@ class PoisonView(BaseView):
             self._apply_attack_state(False)
 
     def _on_stop_attack(self):
-        # Deshabilitar al instante para evitar doble pulsación
-        if self.btn_detener and self.btn_detener.winfo_exists():
-            self.btn_detener.config(style='Gray.TButton')
-            self.btn_detener.state(['disabled'])
+        # Disable immediately to prevent double taps
+        if self.btn_stop and self.btn_stop.winfo_exists():
+            self.btn_stop.config(style='Gray.TButton')
+            self.btn_stop.state(['disabled'])
 
         self.services.poison.stop_attack(on_output=self.write_console)
         self._apply_attack_state(False)

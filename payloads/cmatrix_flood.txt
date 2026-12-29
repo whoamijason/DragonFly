@@ -1,4 +1,4 @@
-REM Abre una terminal, instala y ejecuta cmatrix en pantalla completa
+REM Opens a terminal and runs cmatrix in fullscreen mode
 DELAY 1000
 GUI
 DELAY 500
@@ -9,5 +9,5 @@ DELAY 2000
 STRING cmatrix -b -C cyan
 ENTER
 DELAY 1000
-REM Aquí está la corrección: Se presiona la tecla F11 directamente
+REM Press the F11 key directly for fullscreen
 F11

@@ -1,4 +1,4 @@
-REM El clásico Rickroll para Linux
+REM Classic Rickroll for Linux
 GUI
 DELAY 1000
 STRING terminal
@@ -7,6 +7,6 @@ DELAY 2000
 STRING xdg-open https://www.youtube.com/watch?v=dQw4w9WgXcQ
 ENTER
 DELAY 500
-REM Cerramos la terminal para dejar solo el video en pantalla
+REM Close the terminal to leave only the video on screen
 STRING exit
 ENTER

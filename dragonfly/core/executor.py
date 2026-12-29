@@ -1,6 +1,6 @@
 """
-dragonfly/core/executor.py - Ejecutor asíncrono y síncrono de comandos de sistema.
-Aísla la interacción con el sistema operativo y gestiona el streaming hacia la interfaz gráfica.
+dragonfly/core/executor.py - Asynchronous and synchronous system command executor.
+Isolates OS interaction and manages output streaming to the graphical interface.
 """
 
 import subprocess
@@ -11,8 +11,8 @@ from dragonfly.core.subprocess_utils import safe_popen, safe_run, signal_process
 
 class CommandExecutor:
     """
-    Ejecuta comandos del sistema de forma síncrona o asíncrona en hilos dedicados.
-    Permite streaming de salida línea por línea y cancelación forzosa segura.
+    Executes system commands synchronously or asynchronously in dedicated threads.
+    Supports line-by-line output streaming and safe forced cancellation.
     """
 
     def __init__(self):
@@ -25,27 +25,27 @@ class CommandExecutor:
         with self._lock:
             return self._is_running
 
-    def run_async(self, comando, on_output=None, on_finish=None, use_shell=True):
+    def run_async(self, command, on_output=None, on_finish=None, use_shell=True):
         """
-        Lanza un comando en un hilo en segundo plano (daemon).
-        :param comando: String o lista de argumentos.
-        :param on_output: Callback (texto: str) para cada línea generada.
-        :param on_finish: Callback (returncode: int) invocado al finalizar.
-        :param use_shell: Booleano para usar intérprete de comandos shell.
-        :return: El objeto threading.Thread iniciado.
+        Launches a command in a background (daemon) thread.
+        :param command: Command string or list of arguments.
+        :param on_output: Callback (text: str) for each generated line.
+        :param on_finish: Callback (returncode: int) invoked upon completion.
+        :param use_shell: Boolean indicating whether to use the shell interpreter.
+        :return: The started threading.Thread object.
         """
         def worker():
             with self._lock:
                 self._is_running = True
 
-            cmd_display = comando if isinstance(comando, str) else " ".join(comando)
+            cmd_display = command if isinstance(command, str) else " ".join(command)
             if on_output:
                 on_output(f"\nroot@dragonfly:~# {cmd_display}")
 
             proc = None
             try:
                 proc = safe_popen(
-                    comando,
+                    command,
                     shell=use_shell,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
@@ -56,7 +56,7 @@ class CommandExecutor:
                 with self._lock:
                     self._active_proc = proc
 
-                # Lectura línea a línea en tiempo real
+                # Real-time line-by-line reading
                 for line in iter(proc.stdout.readline, ''):
                     if line:
                         cleaned = line.rstrip()
@@ -67,14 +67,14 @@ class CommandExecutor:
                 returncode = proc.wait()
 
                 if on_output:
-                    on_output("\n[+] Tarea finalizada.")
+                    on_output("\n[+] Task completed.")
 
                 if on_finish:
                     on_finish(returncode)
 
             except Exception as e:
                 if on_output:
-                    on_output(f"\n[!] ERROR de ejecución: {e}")
+                    on_output(f"\n[!] Execution ERROR: {e}")
                 if on_finish:
                     on_finish(-1)
             finally:
@@ -88,7 +88,7 @@ class CommandExecutor:
 
     def stop_current(self):
         """
-        Detiene forzosamente el proceso actualmente en ejecución y su grupo de procesos.
+        Forcibly stops the currently running process and its process group.
         """
         with self._lock:
             proc = self._active_proc
@@ -96,7 +96,7 @@ class CommandExecutor:
         if proc is None:
             return
 
-        # SIGTERM al grupo del hijo; signal_process_group nunca alcanza nuestro grupo.
+        # SIGTERM to child process group; signal_process_group never reaches our own group.
         signal_process_group(proc, signal.SIGTERM)
         try:
             proc.wait(timeout=3)
@@ -105,13 +105,13 @@ class CommandExecutor:
         except (ProcessLookupError, PermissionError, OSError):
             pass
 
-    def run_sync(self, comando, use_shell=True, timeout=None):
+    def run_sync(self, command, use_shell=True, timeout=None):
         """
-        Ejecuta un comando de forma bloqueante y retorna (stdout, stderr, returncode).
+        Executes a command synchronously and returns (stdout, stderr, returncode).
         """
         try:
             res = safe_run(
-                comando,
+                command,
                 shell=use_shell,
                 capture_output=True,
                 text=True,

@@ -1,0 +1,10 @@
+REM Open Mousepad on Kali
+GUI
+DELAY 1000
+STRING mousepad
+ENTER
+REM Long pause so the window finishes loading
+DELAY 3000
+STRING Hello from Rubber Ducky on Kali!
+ENTER
+STRING Key mapping test completed successfully!

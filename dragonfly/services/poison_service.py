@@ -1,8 +1,8 @@
 """
-dragonfly/services/poison_service.py - Servicio de envenenamiento de red USB (PoisonTap).
-Emula un adaptador Ethernet sobre USB y realiza captura y redirección de tráfico de red.
-El ataque corre SIEMPRE en un hilo secundario: su bucle de lectura es bloqueante
-y jamás debe ejecutarse en el hilo principal de Tkinter (congelaría la interfaz).
+dragonfly/services/poison_service.py - USB network service (PoisonTap).
+Emulates a USB Ethernet adapter and manages session logs.
+The task ALWAYS runs in a background thread because its read loop is blocking
+and must never run on the main Tkinter thread (which would freeze the UI).
 """
 
 import os
@@ -16,7 +16,7 @@ import modules.poison_logic as poison_logic
 
 class PoisonService:
     """
-    Gestiona el ciclo de vida del ataque PoisonTap emulando Ethernet USB (RNDIS / CDC ECM).
+    Manages the lifecycle of the USB Ethernet (RNDIS / CDC ECM) service.
     """
 
     def __init__(self):
@@ -26,27 +26,27 @@ class PoisonService:
 
     def start_attack(self, interface: str = None, on_output=None, on_finish=None) -> bool:
         """
-        Inicia el ataque de envenenamiento USB en un hilo secundario y retorna
-        inmediatamente sin bloquear el hilo principal de la interfaz gráfica.
+        Starts the USB network session in a background thread and returns
+        immediately without blocking the main GUI thread.
         """
         if self.is_running:
             if on_output:
-                on_output("[!] Ya hay un ataque Poison en curso.")
+                on_output("[!] A Poison session is already running.")
             return False
 
         session_dir = SessionManager.create_session(BASE_DIR_POISON)
         if on_output:
-            on_output(f"[*] Iniciando ataque PoisonTap en {session_dir}...")
+            on_output(f"[*] Starting PoisonTap session in {session_dir}...")
 
         try:
             self._attack_instance = poison_logic.PoisonAttack(
                 interface=interface,
-                callback_consola=on_output,
+                console_callback=on_output,
                 session_dir=session_dir
             )
         except Exception as e:
             if on_output:
-                on_output(f"[!] Error al preparar Poison: {e}")
+                on_output(f"[!] Error preparing Poison: {e}")
             self._attack_instance = None
             self.is_running = False
             return False
@@ -61,7 +61,7 @@ class PoisonService:
                     attack.start()
             except Exception as e:
                 if on_output:
-                    on_output(f"[!] Error en el ataque Poison: {e}")
+                    on_output(f"[!] Error in Poison session: {e}")
             finally:
                 self.is_running = False
                 if on_finish:
@@ -73,9 +73,9 @@ class PoisonService:
         return True
 
     def stop_attack(self, on_output=None) -> bool:
-        """Detiene la interceptación, espera al hilo y restaura las interfaces."""
+        """Stops the session, waits for the worker thread, and restores interfaces."""
         if on_output:
-            on_output("\n[!] Deteniendo ataque Poison...")
+            on_output("\n[!] Stopping Poison session...")
 
         attack = self._attack_instance
         if attack:
@@ -86,16 +86,16 @@ class PoisonService:
                     attack.stop()
             except Exception as e:
                 if on_output:
-                    on_output(f"[!] Error al detener Poison: {e}")
+                    on_output(f"[!] Error stopping Poison: {e}")
 
-        # El hilo saldrá del bucle bloqueante y ejecutará su _cleanup() (finally)
+        # The thread will exit the blocking loop and run _cleanup() (finally)
         thread = self.worker_thread
         if thread and thread.is_alive():
             thread.join(timeout=3)
 
-        # Matado de seguridad para procesos huérfanos que sigan escuchando.
-        # Solo se toca el dnsmasq de Poison: el servicio del sistema se detuvo
-        # y se restauró desde PoisonAttack._cleanup().
+        # Safety cleanup for any orphan processes still listening.
+        # Only Poison's dnsmasq is touched: the system service was stopped
+        # and restored inside PoisonAttack._cleanup().
         safe_run(["sudo", "pkill", "-f", "[Rr]esponder"],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         safe_run(["sudo", "pkill", "-f", "dragonfly_poison_dnsmasq"],
@@ -107,14 +107,14 @@ class PoisonService:
         self.worker_thread = None
         self.is_running = False
         if on_output:
-            on_output("[+] Ataque Poison detenido.")
+            on_output("[+] Poison session stopped.")
         return True
 
     def list_saved_sessions(self):
-        """Retorna las sesiones de auditoría de Poison registradas."""
+        """Returns recorded Poison audit sessions."""
         return SessionManager.list_sessions(BASE_DIR_POISON)
 
     def list_session_logs(self, session_name: str):
-        """Retorna los registros de una sesión de Poison."""
+        """Returns the log files for a Poison session."""
         session_path = os.path.join(BASE_DIR_POISON, session_name)
         return SessionManager.list_session_files(session_path)

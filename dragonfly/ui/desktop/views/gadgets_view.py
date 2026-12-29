@@ -1,25 +1,25 @@
 """
-dragonfly/ui/desktop/views/gadgets_view.py - Vista de periféricos de hardware RF y NRF24 Jammer para Desktop.
+dragonfly/ui/desktop/views/gadgets_view.py - External RF hardware and NRF24 gadget view for Desktop.
 """
 
 import threading
 import customtkinter as ctk
 from dragonfly.ui.desktop.views.base_view import BaseView
 from dragonfly.ui.desktop.theme import (
-    COLOR_BOTON_ROJO,
-    COLOR_BOTON_HOVER,
-    COLOR_BOTON_PELIGRO,
-    COLOR_BOTON_PELIGRO_HOVER,
-    COLOR_BOTON_GRIS,
-    COLOR_BOTON_GRIS_HOVER,
-    COLOR_ESTADO_ACTIVO,
-    COLOR_ESTADO_INACTIVO
+    COLOR_BTN_RED,
+    COLOR_BTN_HOVER,
+    COLOR_BTN_DANGER,
+    COLOR_BTN_DANGER_HOVER,
+    COLOR_BTN_GRAY,
+    COLOR_BTN_GRAY_HOVER,
+    COLOR_STATUS_ACTIVE,
+    COLOR_STATUS_INACTIVE
 )
 
 
 class GadgetsView(BaseView):
     """
-    Vista de interacción con hardware microcontrolado externo (ESP32 / NRF24).
+    View for interacting with external microcontroller hardware (ESP32 / NRF24).
     """
 
     def __init__(self, app):
@@ -28,54 +28,54 @@ class GadgetsView(BaseView):
         self.btn_jam_stop = None
 
     def render(self):
-        """Muestra el panel de control del NRF24 Jammer con detección asíncrona."""
+        """Displays the NRF24 Jammer control panel with asynchronous hardware detection."""
         self.clear_frame()
-        self.add_back_button(self.app.views['inicio'].render)
+        self.add_back_button(self.app.views['home'].render)
 
         ctk.CTkLabel(self.main_frame, text="NRF24 JAMMER (ESP32 BLUE-FLY)",
                      font=ctk.CTkFont(size=20, weight="bold")).pack(pady=(10, 5))
 
-        loading_lbl = ctk.CTkLabel(self.main_frame, text="Detectando/sincronizando hardware por USB...", text_color="#aaaaaa")
+        loading_lbl = ctk.CTkLabel(self.main_frame, text="Detecting/synchronizing hardware over USB...", text_color="#aaaaaa")
         loading_lbl.pack(pady=20)
         self.show_console()
 
         def async_check():
-            conectado = self.services.jammer.is_connected()
-            if conectado:
-                # Validar el handle con un round-trip real: evita mostrar
-                # "Conectado" con un puerto huérfano o un ESP32 reiniciado.
-                conectado = self.services.jammer.ping()
-            if not conectado:
+            connected = self.services.jammer.is_connected()
+            if connected:
+                # Validate the handle with a real round-trip: avoids showing
+                # "Connected" on a stale port or after an ESP32 reset.
+                connected = self.services.jammer.ping()
+            if not connected:
                 g = self.services.jammer.get_gadget(force_reconnect=True)
-                conectado = g.is_available() if g else False
-            puerto = self.services.jammer.get_port()
-            self.run_on_ui(lambda: self._build_interface(conectado, puerto))
+                connected = g.is_available() if g else False
+            port = self.services.jammer.get_port()
+            self.run_on_ui(lambda: self._build_interface(connected, port))
 
         threading.Thread(target=async_check, daemon=True).start()
 
-    def _build_interface(self, conectado: bool, puerto: str = None):
+    def _build_interface(self, connected: bool, port: str = None):
         self.clear_frame()
-        self.add_back_button(self.app.views['inicio'].render)
+        self.add_back_button(self.app.views['home'].render)
 
         ctk.CTkLabel(self.main_frame, text="NRF24 JAMMER (ESP32 BLUE-FLY)",
                      font=ctk.CTkFont(size=20, weight="bold")).pack(pady=10)
 
-        estado_txt = f"Conectado ({puerto})" if (conectado and puerto) else ("Conectado" if conectado else "Desconectado")
-        estado_color = COLOR_ESTADO_ACTIVO if conectado else COLOR_ESTADO_INACTIVO
+        status_text = f"Connected ({port})" if (connected and port) else ("Connected" if connected else "Disconnected")
+        status_color = COLOR_STATUS_ACTIVE if connected else COLOR_STATUS_INACTIVE
 
         ctk.CTkLabel(
             self.main_frame,
-            text=f"Estado del Dispositivo: {estado_txt}",
-            text_color=estado_color,
+            text=f"Device Status: {status_text}",
+            text_color=status_color,
             font=ctk.CTkFont(size=15, weight="bold")
         ).pack(pady=(2, 15))
 
-        if conectado:
+        if connected:
             self.btn_jam_start = ctk.CTkButton(
                 self.main_frame,
-                text="Activar Sweep Jamming (2.4 GHz)",
-                fg_color=COLOR_BOTON_ROJO,
-                hover_color=COLOR_BOTON_HOVER,
+                text="Activate Sweep Jamming (2.4 GHz)",
+                fg_color=COLOR_BTN_RED,
+                hover_color=COLOR_BTN_HOVER,
                 height=40,
                 command=self._on_start_jam
             )
@@ -83,9 +83,9 @@ class GadgetsView(BaseView):
 
             self.btn_jam_stop = ctk.CTkButton(
                 self.main_frame,
-                text="Detener Jamming",
-                fg_color=COLOR_BOTON_PELIGRO,
-                hover_color=COLOR_BOTON_PELIGRO_HOVER,
+                text="Stop Jamming",
+                fg_color=COLOR_BTN_DANGER,
+                hover_color=COLOR_BTN_DANGER_HOVER,
                 height=40,
                 command=self._on_stop_jam
             )
@@ -93,33 +93,33 @@ class GadgetsView(BaseView):
 
             ctk.CTkButton(
                 self.main_frame,
-                text="Consultar Estado",
-                fg_color=COLOR_BOTON_GRIS,
-                hover_color=COLOR_BOTON_GRIS_HOVER,
+                text="Check Status",
+                fg_color=COLOR_BTN_GRAY,
+                hover_color=COLOR_BTN_GRAY_HOVER,
                 height=40,
                 command=self._on_status
             ).pack(fill="x", padx=40, pady=5)
 
             ctk.CTkButton(
                 self.main_frame,
-                text="Reconectar / Sincronizar",
-                fg_color=COLOR_BOTON_GRIS,
-                hover_color=COLOR_BOTON_GRIS_HOVER,
+                text="Reconnect / Sync",
+                fg_color=COLOR_BTN_GRAY,
+                hover_color=COLOR_BTN_GRAY_HOVER,
                 height=40,
                 command=self._async_reconnect
             ).pack(fill="x", padx=40, pady=5)
         else:
             ctk.CTkLabel(
                 self.main_frame,
-                text="Conecta el ESP32 configurado con el firmware NRF24 al puerto USB.",
+                text="Connect the ESP32 flashed with the NRF24 firmware to the USB port.",
                 text_color="#aaaaaa"
             ).pack(pady=10)
 
             ctk.CTkButton(
                 self.main_frame,
-                text="Buscar Dispositivo",
-                fg_color=COLOR_BOTON_ROJO,
-                hover_color=COLOR_BOTON_HOVER,
+                text="Search Device",
+                fg_color=COLOR_BTN_RED,
+                hover_color=COLOR_BTN_HOVER,
                 height=40,
                 command=self._async_reconnect
             ).pack(fill="x", padx=40, pady=10)
@@ -127,18 +127,18 @@ class GadgetsView(BaseView):
         self.show_console()
 
     def _async_reconnect(self):
-        self.write_console("[*] Buscando dispositivo...")
+        self.write_console("[*] Searching for device...")
 
         def do_reconnect():
             g = self.services.jammer.get_gadget(force_reconnect=True)
-            conectado = g.is_available() if g else False
-            puerto = self.services.jammer.get_port()
-            if not conectado:
-                self.run_on_ui(lambda: self.write_console("[!] No se detectó el hardware."))
+            connected = g.is_available() if g else False
+            port = self.services.jammer.get_port()
+            if not connected:
+                self.run_on_ui(lambda: self.write_console("[!] Hardware not detected."))
             else:
-                p_text = f" en {puerto}" if puerto else ""
-                self.run_on_ui(lambda: self.write_console(f"[+] Gadget NRF24 conectado{p_text}."))
-            self.run_on_ui(lambda: self._build_interface(conectado, puerto))
+                port_text = f" on {port}" if port else ""
+                self.run_on_ui(lambda: self.write_console(f"[+] NRF24 gadget connected{port_text}."))
+            self.run_on_ui(lambda: self._build_interface(connected, port))
 
         threading.Thread(target=do_reconnect, daemon=True).start()
 

@@ -1,12 +1,12 @@
 """
-dragonfly/services/sub1ghz_service.py - Servicio de manipulación de radiofrecuencia Sub-1GHz (CC1101 + ESP32).
-Gestiona la comunicación con el firmware Sub-1GHz para recepción y transmisión de señales RF.
+dragonfly/services/sub1ghz_service.py - Sub-1GHz RF hardware service (CC1101 + ESP32).
+Manages serial communication with the Sub-1GHz firmware for RF signal reception and transmission.
 """
 
 
 class Sub1GHzService:
     """
-    Abstracción de servicio para el módulo de RF Sub-1GHz.
+    Service abstraction for the Sub-1GHz RF module.
     """
 
     def __init__(self):
@@ -14,13 +14,13 @@ class Sub1GHzService:
 
     def get_controller(self, port: str = None, on_output=None):
         """
-        Retorna la instancia del controlador Sub-1GHz conectada y escuchando.
+        Returns the connected and listening Sub-1GHz controller instance.
         """
         try:
             from modules.sub1ghz_logic import Sub1GHzController
         except ImportError:
             if on_output:
-                on_output("[!] Requiere 'pyserial'. Instale con: sudo apt install python3-serial o pip install pyserial")
+                on_output("[!] Requires 'pyserial'. Install with: sudo apt install python3-serial or pip install pyserial")
             return None
 
         if self._controller is None or not self._controller.running:
@@ -28,17 +28,17 @@ class Sub1GHzService:
         return self._controller
 
     def is_connected(self) -> bool:
-        """Verifica si el módulo RF está conectado y activo."""
+        """Checks whether the RF module is connected and active."""
         return self._controller is not None and self._controller.running
 
     def send_rf_command(self, cmd: str, on_output=None) -> bool:
         """
-        Envía un comando de control de radiofrecuencia al microcontrolador.
+        Sends an RF control command to the microcontroller.
         """
         ctrl = self.get_controller(on_output=on_output)
         if not ctrl or not ctrl.running:
             if on_output:
-                on_output("[!] Módulo Sub-1GHz no conectado.")
+                on_output("[!] Sub-1GHz module not connected.")
             return False
 
         try:
@@ -49,5 +49,5 @@ class Sub1GHzService:
             return True
         except Exception as e:
             if on_output:
-                on_output(f"[!] Error al transmitir comando Sub-1GHz: {e}")
+                on_output(f"[!] Error transmitting Sub-1GHz command: {e}")
             return False

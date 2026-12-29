@@ -1,23 +1,23 @@
 """
-dragonfly/ui/desktop/views/base_view.py - Clase base para las vistas modulares de Desktop.
-Proporciona acceso a los servicios compartidos y métodos auxiliares de interfaz.
+dragonfly/ui/desktop/views/base_view.py - Base class for modular Desktop views.
+Provides access to shared services and UI helper methods.
 """
 
 import customtkinter as ctk
 from dragonfly.ui.desktop.theme import (
-    COLOR_FONDO_PRINCIPAL,
-    COLOR_BOTON_ROJO,
-    COLOR_BOTON_HOVER,
-    COLOR_BOTON_GRIS,
-    COLOR_BOTON_PELIGRO,
-    COLOR_BOTON_DESHABILITADO,
-    COLOR_TEXTO_TERMINAL
+    COLOR_BG_MAIN,
+    COLOR_BTN_RED,
+    COLOR_BTN_HOVER,
+    COLOR_BTN_GRAY,
+    COLOR_BTN_DANGER,
+    COLOR_BTN_DISABLED,
+    COLOR_TEXT_TERMINAL
 )
 
 
 class BaseView:
     """
-    Vista base con utilidades de manipulación del main_frame, consola y navegación.
+    Base view with helpers for manipulating main_frame, console, and navigation.
     """
 
     def __init__(self, app):
@@ -26,25 +26,25 @@ class BaseView:
         self.main_frame = app.main_frame
 
     def render(self):
-        """Método a implementar por cada vista para renderizar su contenido."""
+        """Method to be implemented by each view to render its content."""
         raise NotImplementedError
 
     def clear_frame(self):
-        """Limpia el contenedor principal."""
+        """Clears the main container."""
         self.app.clear_main_frame()
 
     def add_back_button(self, callback):
-        """Agrega botón de retorno."""
+        """Adds a Back navigation button."""
         self.app.add_back_button(callback)
 
     def show_console(self):
-        """Asegura que la consola esté visible."""
+        """Ensures the console is visible."""
         self.app.show_console()
 
     def write_console(self, text: str):
-        """Escribe una línea en la consola gráfica."""
+        """Writes a line to the graphical console."""
         self.app.write_console(text)
 
     def run_on_ui(self, callback):
-        """Ejecuta una función en el hilo principal de Tkinter."""
+        """Executes a function on the main Tkinter thread."""
         self.app.after(0, callback)

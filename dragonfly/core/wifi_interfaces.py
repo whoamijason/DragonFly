@@ -1,12 +1,12 @@
 """
-dragonfly/core/wifi_interfaces.py - Capacidades reales de las interfaces WiFi.
+dragonfly/core/wifi_interfaces.py - Actual capabilities of WiFi interfaces.
 
-Centraliza la consulta de los modos soportados por cada ``phy`` para que las
-vistas y los servicios no ofrezcan interfaces que no pueden hacer monitor mode
-o AP. En adaptadores FullMAC (por ejemplo el brcmfmac de la Raspberry Pi) el
-``phy`` de la WiFi onboard soporta AP pero no monitor, mientras que un adaptador
-USB puede soportar ambos. Elegir la interfaz equivocada provoca fallos de
-``aireplay-ng`` del tipo "No such BSSID available" o "Device or resource busy".
+Centralizes queries for the modes supported by each ``phy`` so views and
+services never offer interfaces incapable of monitor mode or AP mode. On
+FullMAC adapters (such as the Raspberry Pi's onboard brcmfmac), the onboard
+``phy`` supports AP mode but not monitor mode, whereas a USB adapter may
+support both. Picking the wrong interface triggers ``aireplay-ng`` failures
+such as "No such BSSID available" or "Device or resource busy".
 """
 
 from __future__ import annotations
@@ -25,15 +25,15 @@ from dragonfly.core.routing import (
 )
 from dragonfly.core.subprocess_utils import safe_run
 
-# Rutas habituales cuando ``iw`` no está en el PATH del proceso (p. ej. la app
-# se lanza desde una sesión sin /sbin). ``shutil.which`` se consulta primero.
+# Common paths when ``iw`` is not in the process PATH (e.g. app launched from a
+# session without /sbin). ``shutil.which`` is checked first.
 _IW_CANDIDATES = ("/sbin/iw", "/usr/sbin/iw", "/usr/bin/iw")
 _MONITOR_MODE = "monitor"
 _AP_MODE = "ap"
 
 
 def get_iw_binary() -> str | None:
-    """Retorna la ruta de ``iw`` o ``None`` si no está instalado."""
+    """Returns the path to ``iw`` or ``None`` if not installed."""
     found = shutil.which("iw")
     if found:
         return found
@@ -44,7 +44,7 @@ def get_iw_binary() -> str | None:
 
 
 def _run_iw(args, timeout=3):
-    """Ejecuta ``iw`` capturando salida. Retorna ``CompletedProcess`` o ``None``."""
+    """Runs ``iw`` capturing output. Returns ``CompletedProcess`` or ``None``."""
     binary = get_iw_binary()
     if not binary:
         return None
@@ -60,7 +60,7 @@ def _run_iw(args, timeout=3):
 
 
 def get_phy_name(iface: str) -> str | None:
-    """Obtiene el nombre del ``phy`` asociado a una interfaz (``phy0``, ``phy1``...)."""
+    """Gets the ``phy`` name associated with an interface (``phy0``, ``phy1``...)."""
     phy_link = f"/sys/class/net/{iface}/phy80211"
     if os.path.islink(phy_link):
         try:
@@ -80,9 +80,9 @@ def get_phy_name(iface: str) -> str | None:
 
 def parse_supported_modes(phy_output: str) -> set[str]:
     """
-    Extrae los modos del bloque ``Supported interface modes`` de ``iw phy``.
+    Extracts supported modes from the ``Supported interface modes`` section of ``iw phy``.
 
-    Retorna un conjunto vacío si el bloque no existe o está vacío.
+    Returns an empty set if the block is missing or empty.
     """
     if not phy_output:
         return set()
@@ -94,8 +94,8 @@ def parse_supported_modes(phy_output: str) -> set[str]:
 
         modes = set()
         cursor = index + 1
-        # El bloque son líneas con viñeta. Se detiene en la primera sección
-        # posterior (Band, valid interface combinations, etc.).
+        # The block contains bulleted lines and ends at the next section
+        # (Band, valid interface combinations, etc.).
         while cursor < len(lines):
             candidate = lines[cursor].strip()
             if not candidate:
@@ -114,9 +114,9 @@ def parse_supported_modes(phy_output: str) -> set[str]:
 
 def parse_iw_dev_info(dev_output: str) -> dict:
     """
-    Parsea la salida de ``iw dev <iface> info``.
+    Parses the output of ``iw dev <iface> info``.
 
-    Retorna ``{"type": str|None, "channel": int|None, "ssid": str|None}``.
+    Returns ``{"type": str|None, "channel": int|None, "ssid": str|None}``.
     """
     info = {"type": None, "channel": None, "ssid": None}
     if not dev_output:
@@ -145,7 +145,7 @@ def parse_iw_dev_info(dev_output: str) -> dict:
 
 
 def get_interface_info(iface: str) -> dict:
-    """Estado actual de la interfaz: tipo, canal y SSID (si aplica)."""
+    """Current interface state: type, channel, and SSID (if applicable)."""
     result = _run_iw(["dev", iface, "info"])
     if result is None or result.returncode != 0:
         return {"type": None, "channel": None, "ssid": None}
@@ -153,23 +153,22 @@ def get_interface_info(iface: str) -> dict:
 
 
 def get_interface_type(iface: str) -> str | None:
-    """Tipo nl80211 actual de la interfaz en minúsculas (``monitor``, ``ap``...)."""
+    """Current nl80211 interface type in lowercase (``monitor``, ``ap``...)."""
     return get_interface_info(iface).get("type")
 
 
 def get_interface_channel(iface: str) -> int | None:
-    """Canal actual de la interfaz o ``None`` si no se puede determinar."""
+    """Current interface channel or ``None`` if undetermined."""
     return get_interface_info(iface).get("channel")
 
 
 def get_supported_modes(iface: str) -> set[str] | None:
     """
-    Modos soportados por el ``phy`` de ``iface``.
+    Modes supported by the ``phy`` of ``iface``.
 
-    Retorna ``None`` cuando no se puede consultar (iw ausente o error), de modo
-    que los llamadores puedan degradar a "desconocido" en lugar de bloquear la
-    interfaz. Un conjunto vacío significa que el bloque se consultó pero no
-    contenía modos.
+    Returns ``None`` when querying fails (iw missing or error), allowing callers
+    to degrade to "unknown" instead of blocking the interface. An empty set
+    means the section was queried but contained no modes.
     """
     if not iface or not os.path.exists(f"/sys/class/net/{iface}"):
         return None
@@ -185,23 +184,23 @@ def get_supported_modes(iface: str) -> set[str] | None:
 
 
 def supports_monitor(iface: str) -> bool:
-    """True si la interfaz soporta monitor mode (o no se pudo determinar)."""
+    """True if the interface supports monitor mode (or could not be determined)."""
     modes = get_supported_modes(iface)
     return modes is None or _MONITOR_MODE in modes
 
 
 def supports_ap(iface: str) -> bool:
-    """True si la interfaz soporta modo AP (o no se pudo determinar)."""
+    """True if the interface supports AP mode (or could not be determined)."""
     modes = get_supported_modes(iface)
     return modes is None or _AP_MODE in modes
 
 
 def share_phy(iface1: str, iface2: str) -> bool:
     """
-    True si ambas interfaces pertenecen a la misma radio física.
+    True if both interfaces belong to the same physical radio.
 
-    Dos vif del mismo ``phy`` no pueden hacer monitor y AP a la vez en adaptadores
-    que no anuncian combinaciones de interfaces (la mayoría de los USB).
+    Two VIFs on the same ``phy`` cannot run monitor and AP simultaneously on
+    adapters that do not advertise interface combinations (most USB adapters).
     """
     phy1 = get_phy_name(iface1)
     phy2 = get_phy_name(iface2)
@@ -209,7 +208,7 @@ def share_phy(iface1: str, iface2: str) -> bool:
 
 
 def unique_phy_interfaces(ifaces) -> list[str]:
-    """Conserva una sola interfaz por radio física, en orden estable."""
+    """Keeps a single interface per physical radio in stable order."""
     result = []
     seen = set()
     for iface in ifaces:
@@ -222,22 +221,22 @@ def unique_phy_interfaces(ifaces) -> list[str]:
 
 
 def get_monitor_interfaces(unique_phys: bool = False) -> list[str]:
-    """Interfaces WiFi utilizables para monitor mode, en orden estable."""
+    """WiFi interfaces usable for monitor mode, in stable order."""
     interfaces = [iface for iface in get_wifi_interfaces() if supports_monitor(iface)]
     return unique_phy_interfaces(interfaces) if unique_phys else interfaces
 
 
 def get_ap_interfaces(unique_phys: bool = False) -> list[str]:
-    """Interfaces WiFi utilizables como punto de acceso, en orden estable."""
+    """WiFi interfaces usable as an access point, in stable order."""
     interfaces = [iface for iface in get_wifi_interfaces() if supports_ap(iface)]
     return unique_phy_interfaces(interfaces) if unique_phys else interfaces
 
 
 def get_deauth_interfaces(ap_iface: str) -> list[str]:
     """
-    Interfaces de monitor utilizables para deauth mientras ``ap_iface`` hace AP.
+    Monitor interfaces usable for deauth while ``ap_iface`` runs as an AP.
 
-    Excluye la propia interfaz AP y cualquier vif de su misma radio.
+    Excludes the AP interface itself and any VIF sharing its physical radio.
     """
     return [
         iface for iface in get_monitor_interfaces(unique_phys=True)
@@ -247,11 +246,11 @@ def get_deauth_interfaces(ap_iface: str) -> list[str]:
 
 def get_evil_twin_ap_interfaces() -> list[str]:
     """
-    Interfaces que pueden ser AP dejando al menos otra radio para deauth.
+    Interfaces that can act as an AP while leaving at least one other radio for deauth.
 
-    En un equipo con una sola radio (sin combinaciones AP+monitor) no se puede
-    montar un Evil Twin con deauth; es mejor no ofrecer esa combinación que
-    lanzar un ataque que fallará.
+    On a single-radio device (without AP+monitor combinations), an Evil Twin
+    with deauth cannot run; it is better not to offer that combination than to
+    launch an attack guaranteed to fail.
     """
     return [
         iface for iface in get_ap_interfaces()
@@ -261,13 +260,13 @@ def get_evil_twin_ap_interfaces() -> list[str]:
 
 def parse_supported_bands(phy_output: str) -> dict:
     """
-    Extrae las bandas 2.4 GHz y 5 GHz del bloque ``iw phy``.
+    Extracts 2.4 GHz and 5 GHz band support from ``iw phy`` output.
 
-    Se basa en las frecuencias anunciadas (2412 MHz, 5180 MHz...) y no en el
-    número de banda, que cambia según el driver. Retorna claves ``2.4`` y ``5``.
+    Relies on advertised frequencies (2412 MHz, 5180 MHz...) rather than band
+    indices, which vary by driver. Returns keys ``2.4`` and ``5``.
     """
     bands = {"2.4": False, "5": False}
-    # ``iw`` puede imprimir "2412 MHz" o "2412.0 MHz" según la versión.
+    # ``iw`` may print "2412 MHz" or "2412.0 MHz" depending on the version.
     for match in re.finditer(r"\b(\d{4,5})(?:\.\d+)?\s+MHz\b", phy_output or ""):
         try:
             frequency = int(match.group(1))
@@ -282,10 +281,10 @@ def parse_supported_bands(phy_output: str) -> dict:
 
 def get_supported_bands(iface: str) -> dict:
     """
-    Bandas soportadas por el ``phy`` de una interfaz.
+    Bands supported by an interface's ``phy``.
 
-    Si no se puede consultar ``iw`` se asume 2.4 GHz (la opción conservadora)
-    para no ofrecer un AP de 5 GHz que el hardware podría rechazar.
+    If ``iw`` cannot be queried, conservatively assumes 2.4 GHz only so a 5 GHz
+    AP that hardware might reject is not offered.
     """
     default = {"2.4": True, "5": False}
     if not iface or not os.path.exists(f"/sys/class/net/{iface}"):
@@ -301,11 +300,11 @@ def get_supported_bands(iface: str) -> dict:
 
 def get_internet_upstream_options(ap_iface: str) -> list[dict]:
     """
-    Salidas a Internet que el operador puede asignar a un AP concreto.
+    Internet uplinks the operator can assign to a given AP interface.
 
-    Se listan todas las interfaces con ruta por defecto e IPv4, excepto la
-    propia interfaz AP y cualquier vif de su misma radio. El orden respeta la
-    métrica de la ruta, pero la UI permite elegir cualquiera.
+    Lists all interfaces with a default route and IPv4 address, excluding the AP
+    interface itself and any VIF sharing its physical radio. Sorted by route
+    metric, while allowing the UI to pick any option.
     """
     options = []
     seen = set()
@@ -334,7 +333,7 @@ def get_internet_upstream_options(ap_iface: str) -> list[dict]:
 
 
 def get_internet_ap_interfaces() -> list[dict]:
-    """Radios que pueden ser AP y tienen al menos un upstream seleccionable."""
+    """Radios that can act as an AP and have at least one selectable upstream."""
     result = []
     for ap_iface in get_ap_interfaces(unique_phys=True):
         upstreams = get_internet_upstream_options(ap_iface)
@@ -349,7 +348,7 @@ def get_internet_ap_interfaces() -> list[dict]:
 
 
 def build_internet_candidate(ap_iface: str, upstream: dict | None) -> dict | None:
-    """Construye una combinación AP/upstream ya validada."""
+    """Builds a validated AP/upstream combination."""
     if not ap_iface or not upstream:
         return None
     upstream_iface = upstream.get("iface")
@@ -378,11 +377,11 @@ def build_internet_candidate(ap_iface: str, upstream: dict | None) -> dict | Non
 
 def get_internet_ap_candidates() -> list[dict]:
     """
-    Combinaciones por defecto para un AP con salida a Internet.
+    Default AP + Internet combinations.
 
-    Para cada interfaz que puede hacer AP se busca el mejor upstream distinto y
-    se calculan las radios monitor libres. La UI puede sustituir el upstream
-    por cualquiera de ``get_internet_upstream_options()``.
+    For each AP-capable interface, picks the best distinct upstream and computes
+    available monitor radios. The UI may substitute the upstream with any entry
+    from ``get_internet_upstream_options()``.
     """
     candidates = []
     for ap_iface in get_ap_interfaces(unique_phys=True):
@@ -396,12 +395,12 @@ def get_internet_ap_candidates() -> list[dict]:
 def get_internet_scan_interface(ap_iface: str, monitor_ifaces=None,
                                 upstream_iface: str | None = None):
     """
-    Elige una radio para escanear redes antes de montar el AP.
+    Selects a radio to scan networks before launching the AP.
 
-    Retorna ``(interfaz, temporal)``. ``temporal=True`` indica que la interfaz
-    se está usando solo para el escaneo y debe devolverse a NetworkManager antes
-    de arrancar el AP (por ejemplo, el propio ``wlan1`` cuando será el AP).
-    Retorna ``(None, False)`` si no hay una radio monitor disponible.
+    Returns ``(interface, temporary)``. ``temporary=True`` indicates the
+    interface is used solely for scanning and must be returned to NetworkManager
+    before starting the AP (for example, ``wlan1`` itself when it will become
+    the AP). Returns ``(None, False)`` if no monitor radio is available.
     """
     monitors = list(monitor_ifaces or [])
     if monitors:

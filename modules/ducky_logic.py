@@ -1,14 +1,14 @@
 """
-ducky_logic.py - Módulo para ejecutar payloads Rubber Ducky mediante USB Gadget HID.
-Funciona escribiendo directamente en /dev/hidg0 usando códigos HID de teclado.
-Requiere que el módulo g_hid esté cargado y el dispositivo HID exista.
+ducky_logic.py - Module for executing Rubber Ducky payloads via USB Gadget HID.
+Works by writing keyboard HID reports directly to /dev/hidg0.
+Requires the g_hid/libcomposite gadget module to be loaded and the HID device to exist.
 """
 
 import os
 import time
 
-# Mapeo de teclas a códigos HID (Keyboard/Keypad Page, 0x07)
-# Basado en especificación USB HID Usage Tables
+# Key mapping to HID usage codes (Keyboard/Keypad Page, 0x07)
+# Based on the USB HID Usage Tables specification
 HID_KEY_CODES = {
     'a': 0x04, 'b': 0x05, 'c': 0x06, 'd': 0x07, 'e': 0x08, 'f': 0x09, 'g': 0x0a,
     'h': 0x0b, 'i': 0x0c, 'j': 0x0d, 'k': 0x0e, 'l': 0x0f, 'm': 0x10, 'n': 0x11,
@@ -32,12 +32,12 @@ HID_KEY_CODES = {
     'f18': 0x6d, 'f19': 0x6e, 'f20': 0x6f, 'f21': 0x70, 'f22': 0x71,
     'f23': 0x72, 'f24': 0x73,
     '102nd': 0x64,
-    # Modificadores
+    # Modifiers
     'leftctrl': 0xe0, 'leftshift': 0xe1, 'leftalt': 0xe2, 'leftgui': 0xe3,
     'rightctrl': 0xe4, 'rightshift': 0xe5, 'rightalt': 0xe6, 'rightgui': 0xe7,
 }
 
-# Mapeo completo para US (Inglés)
+# Full shift mapping for US (English) layout
 SHIFT_CHARS_US = {
     '~': '`', '!': '1', '@': '2', '#': '3', '$': '4', '%': '5',
     '^': '6', '&': '7', '*': '8', '(': '9', ')': '0',
@@ -45,31 +45,31 @@ SHIFT_CHARS_US = {
     ':': ';', '"': "'", '<': ',', '>': '.', '?': '/'
 }
 
-# Mapeo definitivo para Español (España - ISO)
-# Formato: 'caracter': (Mascara_Modificador, 'tecla_fisica_us', Es_DeadKey)
-# Modificadores: 0 = Ninguno, 2 = Shift Izq, 64 = AltGr (Right Alt)
+# Complete mapping for Spanish (Spain - ISO) keyboard layout
+# Format: 'char': (modifier_mask, 'physical_us_key', is_dead_key)
+# Modifiers: 0 = None, 2 = Left Shift, 64 = AltGr (Right Alt)
 LAYOUT_ES = {
-    # Minúsculas y números (sin modificador)
+    # Lowercase letters and digits (no modifier)
     **{chr(c): (0, chr(c), False) for c in range(97, 123) if chr(c) != 'ñ'},
     'ñ': (0, ';', False), ' ': (0, 'space', False),
     '1': (0, '1', False), '2': (0, '2', False), '3': (0, '3', False),
     '4': (0, '4', False), '5': (0, '5', False), '6': (0, '6', False),
     '7': (0, '7', False), '8': (0, '8', False), '9': (0, '9', False), '0': (0, '0', False),
 
-    # Símbolos directos
+    # Direct symbols
     "'": (0, '-', False),
     '¡': (0, '=', False),
-    '`': (0, '[', True),   # Dead key (Acento grave)
+    '`': (0, '[', True),    # Dead key (grave accent)
     '+': (0, ']', False),
     'ç': (0, '\\', False),
-    '´': (0, "'", True),   # Dead key (Tilde)
+    '´': (0, "'", True),    # Dead key (acute accent)
     ',': (0, ',', False),
     '.': (0, '.', False),
     '-': (0, '/', False),
-    '<': (0, '102nd', False), # Tecla exclusiva ISO
+    '<': (0, '102nd', False),  # ISO-exclusive key
     'º': (0, '`', False),
 
-    # Símbolos con SHIFT (Máscara 2)
+    # Shifted symbols (Mask 2)
     '!': (2, '1', False),
     '"': (2, '2', False),
     '·': (2, '3', False),
@@ -82,36 +82,37 @@ LAYOUT_ES = {
     '=': (2, '0', False),
     '?': (2, '-', False),
     '¿': (2, '=', False),
-    '^': (2, '[', True),   # Dead key (Circunflejo)
+    '^': (2, '[', True),    # Dead key (circumflex)
     '*': (2, ']', False),
     'Ç': (2, '\\', False),
     'Ñ': (2, ';', False),
-    '¨': (2, "'", True),   # Dead key (Diéresis)
+    '¨': (2, "'", True),    # Dead key (diaeresis)
     ';': (2, ',', False),
     ':': (2, '.', False),
     '_': (2, '/', False),
     '>': (2, '102nd', False),
     'ª': (2, '`', False),
 
-    # Símbolos con AltGr (Máscara 64)
+    # AltGr symbols (Mask 64)
     '|': (64, '1', False),
     '@': (64, '2', False),
     '#': (64, '3', False),
-    '~': (64, '4', True),  # Dead key (Virgulilla)
+    '~': (64, '4', True),   # Dead key (tilde)
     '€': (64, 'e', False),
     '[': (64, '[', False),
     ']': (64, ']', False),
     '{': (64, "'", False),
     '}': (64, '\\', False),
-    '\\':(64, '`', False),
+    '\\': (64, '`', False),
 }
 
-# Añadir mayúsculas a ES dinámicamente
+# Dynamically add uppercase letters to ES layout
 for c in range(65, 91):
-    if chr(c) != 'Ñ': LAYOUT_ES[chr(c)] = (2, chr(c).lower(), False)
+    if chr(c) != 'Ñ':
+        LAYOUT_ES[chr(c)] = (2, chr(c).lower(), False)
 
-# Alias comunes
-ALIAS = {
+# Common key aliases
+ALIASES = {
     'gui': 'leftgui', 'windows': 'leftgui', 'win': 'leftgui',
     'ctrl': 'leftctrl', 'control': 'leftctrl',
     'alt': 'leftalt',
@@ -131,143 +132,150 @@ ALIAS = {
 
 HID_DEVICE = "/dev/hidg0"
 
-def enviar_reporte_hid(modificador, tecla):
-    """Envía un reporte HID de teclado de 8 bytes."""
-    reporte = bytes([modificador, 0, tecla, 0, 0, 0, 0, 0])
+
+def send_hid_report(modifier, key):
+    """Sends an 8-byte keyboard HID report."""
+    report = bytes([modifier, 0, key, 0, 0, 0, 0, 0])
     try:
         with open(HID_DEVICE, 'wb') as fd:
-            fd.write(reporte)
-            
-            # DELAY CRÍTICO: Da tiempo al host para hacer el polling USB
-            time.sleep(0.015) 
-            
-            # Enviar reporte vacío para liberar tecla
+            fd.write(report)
+
+            # CRITICAL DELAY: Gives the host time for USB polling
+            time.sleep(0.015)
+
+            # Send empty report to release key
             fd.write(b'\x00' * 8)
     except Exception as e:
-        print(f"[!] Error escribiendo en {HID_DEVICE}: {e}")
+        print(f"[!] Error writing to {HID_DEVICE}: {e}")
         raise
 
-def presionar_tecla(tecla_str):
-    """Presiona una tecla normal (sin modificadores)."""
-    tecla_str = tecla_str.lower()
-    if tecla_str in ALIAS:
-        tecla_str = ALIAS[tecla_str]
-    if tecla_str not in HID_KEY_CODES:
-        print(f"[!] Tecla no mapeada: {tecla_str}")
-        return
-    codigo = HID_KEY_CODES[tecla_str]
-    # Si es un modificador (código >= 0xE0), se maneja distinto
-    if codigo >= 0xE0:
-        mod_bit = 1 << (codigo - 0xE0)
-        enviar_reporte_hid(mod_bit, 0)
-    else:
-        enviar_reporte_hid(0, codigo)
 
-def presionar_combinacion(modificador, tecla):
-    """Presiona combinación de tecla con modificador (ej. GUI + r)."""
-    mod_str = modificador.lower()
-    if mod_str in ALIAS:
-        mod_str = ALIAS[mod_str]
-    tecla_str = tecla.lower()
-    if tecla_str in ALIAS:
-        tecla_str = ALIAS[tecla_str]
-    if mod_str not in HID_KEY_CODES or HID_KEY_CODES[mod_str] < 0xE0:
-        print(f"[!] Modificador inválido: {modificador}")
+def press_key(key_str):
+    """Presses a single key (without modifiers)."""
+    key_str = key_str.lower()
+    if key_str in ALIASES:
+        key_str = ALIASES[key_str]
+    if key_str not in HID_KEY_CODES:
+        print(f"[!] Unmapped key: {key_str}")
         return
-    if tecla_str not in HID_KEY_CODES:
-        print(f"[!] Tecla no mapeada: {tecla}")
+    code = HID_KEY_CODES[key_str]
+    # If it is a modifier (code >= 0xE0), handle it as a modifier bit
+    if code >= 0xE0:
+        mod_bit = 1 << (code - 0xE0)
+        send_hid_report(mod_bit, 0)
+    else:
+        send_hid_report(0, code)
+
+
+def press_combo(modifier, key):
+    """Presses a modifier + key combination (e.g., GUI + r)."""
+    mod_str = modifier.lower()
+    if mod_str in ALIASES:
+        mod_str = ALIASES[mod_str]
+    key_str = key.lower()
+    if key_str in ALIASES:
+        key_str = ALIASES[key_str]
+    if mod_str not in HID_KEY_CODES or HID_KEY_CODES[mod_str] < 0xE0:
+        print(f"[!] Invalid modifier: {modifier}")
+        return
+    if key_str not in HID_KEY_CODES:
+        print(f"[!] Unmapped key: {key}")
         return
     mod_code = HID_KEY_CODES[mod_str]
     mod_bit = 1 << (mod_code - 0xE0)
-    key_code = HID_KEY_CODES[tecla_str]
-    enviar_reporte_hid(mod_bit, key_code)
+    key_code = HID_KEY_CODES[key_str]
+    send_hid_report(mod_bit, key_code)
 
 
-def escribir_texto(texto, layout="us"):
-    """Escribe texto asegurando compatibilidad de idiomas, AltGr y Teclas Muertas."""
-    for char in texto:
+def write_text(text, layout="us"):
+    """Types text ensuring multi-language, AltGr, and dead-key compatibility."""
+    for char in text:
         if layout == "es" and char in LAYOUT_ES:
             mod_mask, key_name, is_dead_key = LAYOUT_ES[char]
             key_code = HID_KEY_CODES[key_name]
-            
-            # Enviar la tecla con el modificador necesario (Shift = 2, AltGr = 64)
-            enviar_reporte_hid(mod_mask, key_code)
-            
-            # Si es una tecla muerta (~, ^, ´, `), forzamos un espacio para imprimirla
+
+            # Send the key with the required modifier (Shift = 2, AltGr = 64)
+            send_hid_report(mod_mask, key_code)
+
+            # If it is a dead key (~, ^, ´, `), follow with space to output it
             if is_dead_key:
-                enviar_reporte_hid(0, HID_KEY_CODES['space'])
-                
+                send_hid_report(0, HID_KEY_CODES['space'])
+
         else:
-            # Lógica US (Por Defecto)
+            # US layout logic (default)
             if char.isupper():
-                enviar_reporte_hid(2, HID_KEY_CODES[char.lower()])
+                send_hid_report(2, HID_KEY_CODES[char.lower()])
             elif char in SHIFT_CHARS_US:
                 base_char = SHIFT_CHARS_US[char]
-                enviar_reporte_hid(2, HID_KEY_CODES[base_char])
+                send_hid_report(2, HID_KEY_CODES[base_char])
             else:
                 if char in HID_KEY_CODES:
-                    enviar_reporte_hid(0, HID_KEY_CODES[char])
+                    send_hid_report(0, HID_KEY_CODES[char])
                 else:
-                    print(f"[!] Carácter no soportado: {char}")
+                    print(f"[!] Unsupported character: {char}")
 
-def ejecutar_script_ducky(ruta_archivo, layout="us"):
-    """Lee y ejecuta un script Rubber Ducky escribiendo en /dev/hidg0."""
+
+def execute_ducky_script(file_path, layout="us"):
+    """Reads and executes a Rubber Ducky script by writing to /dev/hidg0."""
     if not os.path.exists(HID_DEVICE):
-        raise FileNotFoundError(f"Dispositivo HID {HID_DEVICE} no encontrado. Asegúrate de que el gadget USB HID esté configurado.")
-    
+        raise FileNotFoundError(
+            f"HID device {HID_DEVICE} not found. Make sure the USB HID gadget is configured."
+        )
+
     try:
-        with open(ruta_archivo, 'r', encoding='utf-8') as f:
-            lineas = f.readlines()
+        with open(file_path, 'r', encoding='utf-8') as f:
+            lines = f.readlines()
     except Exception as e:
-        print(f"[!] Error al leer el archivo: {e}")
+        print(f"[!] Error reading file: {e}")
         return
 
-    print(f"\n[+] Iniciando payload: {os.path.basename(ruta_archivo)}")
-    print("[!] Tienes 2 segundos para situar el cursor...")
+    print(f"\n[+] Starting payload: {os.path.basename(file_path)}")
+    print("[!] You have 2 seconds to place the cursor...")
     time.sleep(2)
 
-    for linea in lineas:
-        linea = linea.strip()
-        if not linea or linea.upper().startswith("REM"):
+    for line in lines:
+        line = line.strip()
+        if not line or line.upper().startswith("REM"):
             continue
 
-        partes = linea.split(maxsplit=1)
-        comando = partes[0].upper()
-        argumento = partes[1] if len(partes) > 1 else ""
+        parts = line.split(maxsplit=1)
+        command = parts[0].upper()
+        argument = parts[1] if len(parts) > 1 else ""
 
-        if comando == "STRING":
-            print(f"  [>] Escribiendo: {argumento}")
-            escribir_texto(argumento, layout=layout)
-            
-        elif comando == "DELAY":
+        if command == "STRING":
+            print(f"  [>] Typing: {argument}")
+            write_text(argument, layout=layout)
+
+        elif command == "DELAY":
             try:
-                ms = int(argumento)
-                print(f"  [~] Esperando {ms}ms...")
+                ms = int(argument)
+                print(f"  [~] Waiting {ms}ms...")
                 time.sleep(ms / 1000.0)
             except ValueError:
-                print(f"[!] DELAY inválido: {argumento}")
-                
-        elif " " in linea:
-            # Si hay un espacio y no es STRING ni DELAY, es una combinación! (ej: GUI r, CTRL c)
-            mod, tecla = linea.split(maxsplit=1)
-            print(f"  [*] Combinación: {mod} + {tecla}")
-            presionar_combinacion(mod, tecla)
-            
+                print(f"[!] Invalid DELAY: {argument}")
+
+        elif " " in line:
+            # Contains a space and is neither STRING nor DELAY -> key combo (e.g., GUI r, CTRL c)
+            mod, key = line.split(maxsplit=1)
+            print(f"  [*] Key combo: {mod} + {key}")
+            press_combo(mod, key)
+
         else:
-            # Si no hay espacios, es una tecla en solitario (ENTER, GUI, F11, a, etc.)
-            print(f"  [*] Pulsando tecla: {comando}")
-            presionar_tecla(comando)
+            # No spaces -> standalone key (ENTER, GUI, F11, a, etc.)
+            print(f"  [*] Pressing key: {command}")
+            press_key(command)
 
-    print("[#] Payload finalizado con éxito.\n")
+    print("[#] Payload completed successfully.\n")
 
-def menu(Menu, AccionPython):
-    """Función de menú para integrar con la interfaz (mantenida por compatibilidad)."""
-    menu_d = Menu("MIS PAYLOADS")
+
+def menu(Menu, PythonAction):
+    """Menu helper for UI integration (kept for compatibility)."""
+    menu_d = Menu("MY PAYLOADS")
     folder = "payloads"
     if not os.path.exists(folder):
         os.makedirs(folder)
-    archivos = [f for f in os.listdir(folder) if f.endswith(".txt")]
-    for archivo in archivos:
-        ruta = os.path.join(folder, archivo)
-        menu_d.agregar_opcion(f"{archivo}", AccionPython(f"Ejecutando...", ejecutar_script_ducky, ruta))
+    files = [f for f in os.listdir(folder) if f.endswith(".txt")]
+    for filename in files:
+        path = os.path.join(folder, filename)
+        menu_d.add_option(f"{filename}", PythonAction("Executing...", execute_ducky_script, path))
     return menu_d

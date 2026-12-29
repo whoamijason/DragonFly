@@ -1,22 +1,22 @@
 """
-dragonfly/ui/desktop/app.py - Ventana principal y controlador de la edición de escritorio.
-Integra la barra lateral, el contenedor de vistas y la consola unificada con CustomTkinter.
+dragonfly/ui/desktop/app.py - Main window and controller for the desktop edition.
+Integrates the sidebar, view container, and unified console with CustomTkinter.
 """
 
 import os
 import customtkinter as ctk
 from dragonfly.services import ServiceContainer
 from dragonfly.ui.desktop.theme import (
-    COLOR_FONDO_SIDEBAR,
-    COLOR_FONDO_PRINCIPAL,
-    COLOR_BOTON_ROJO,
-    COLOR_BOTON_HOVER,
-    COLOR_TEXTO_TERMINAL,
-    COLOR_BOTON_GRIS,
-    COLOR_BOTON_GRIS_HOVER
+    COLOR_BG_SIDEBAR,
+    COLOR_BG_MAIN,
+    COLOR_BTN_RED,
+    COLOR_BTN_HOVER,
+    COLOR_TEXT_TERMINAL,
+    COLOR_BTN_GRAY,
+    COLOR_BTN_GRAY_HOVER
 )
 from dragonfly.ui.desktop.views import (
-    InicioView,
+    HomeView,
     ReconView,
     MacView,
     WiFiView,
@@ -29,7 +29,7 @@ from dragonfly.ui.desktop.views import (
 
 class DesktopApp(ctk.CTk):
     """
-    Aplicación de escritorio DragonFly System con interfaz Red Team en Dark Mode.
+    DragonFly System desktop application with a Dark Mode Red Team interface.
     """
 
     def __init__(self):
@@ -37,35 +37,35 @@ class DesktopApp(ctk.CTk):
 
         self.title("DRAGON FLY - RED TEAM TOOLBOX")
 
-        # Configuración de dimensiones y modo pantalla completa
+        # Window dimensions and fullscreen mode configuration
         self.withdraw()
-        ancho = self.winfo_screenwidth()
-        alto = self.winfo_screenheight()
-        self.geometry(f"{ancho}x{alto}+0+0")
+        width = self.winfo_screenwidth()
+        height = self.winfo_screenheight()
+        self.geometry(f"{width}x{height}+0+0")
         self.deiconify()
 
-        def aplicar_kiosco():
+        def apply_kiosk_mode():
             try:
                 self.attributes('-fullscreen', True)
                 self.attributes('-topmost', True)
                 self.lift()
                 self.focus_force()
                 self.update_idletasks()
-                self.event_generate('<Motion>', warp=True, x=ancho // 2, y=alto // 2)
+                self.event_generate('<Motion>', warp=True, x=width // 2, y=height // 2)
             except Exception:
                 pass
 
-        self.after(1000, aplicar_kiosco)
+        self.after(1000, apply_kiosk_mode)
         self.bind("<Escape>", lambda event: self.destroy())
 
         self.grid_rowconfigure(0, weight=1)
         self.grid_columnconfigure(1, weight=1)
 
-        # 1. Instanciar contenedor de servicios compartidos
+        # 1. Instantiate shared services container
         self.services = ServiceContainer()
 
-        # 2. Construir barra lateral (Sidebar)
-        self.sidebar_frame = ctk.CTkFrame(self, width=220, corner_radius=15, fg_color=COLOR_FONDO_SIDEBAR)
+        # 2. Build sidebar
+        self.sidebar_frame = ctk.CTkFrame(self, width=220, corner_radius=15, fg_color=COLOR_BG_SIDEBAR)
         self.sidebar_frame.grid(row=0, column=0, padx=10, pady=10, sticky="nsew")
         self.sidebar_frame.grid_rowconfigure(9, weight=1)
 
@@ -77,17 +77,17 @@ class DesktopApp(ctk.CTk):
         )
         self.logo_label.grid(row=0, column=0, padx=20, pady=(20, 15))
 
-        # 3. Construir contenedor principal (Main Frame)
-        self.main_frame = ctk.CTkScrollableFrame(self, corner_radius=15, fg_color=COLOR_FONDO_PRINCIPAL)
+        # 3. Build main container (Main Frame)
+        self.main_frame = ctk.CTkScrollableFrame(self, corner_radius=15, fg_color=COLOR_BG_MAIN)
         self.main_frame.grid(row=0, column=1, padx=(0, 10), pady=10, sticky="nsew")
 
-        # 4. Elementos dinámicos (Consola y botón Atrás)
+        # 4. Dynamic elements (Console and Back button)
         self.console_textbox = None
         self.back_btn = None
 
-        # 5. Instanciar vistas modulares
+        # 5. Instantiate modular views
         self.views = {
-            'inicio': InicioView(self),
+            'home': HomeView(self),
             'recon': ReconView(self),
             'mac': MacView(self),
             'wifi': WiFiView(self),
@@ -97,71 +97,71 @@ class DesktopApp(ctk.CTk):
             'explorer': ExplorerView(self)
         }
 
-        # 6. Registrar botones de navegación
-        self._crear_botones_sidebar()
+        # 6. Register navigation buttons
+        self._create_sidebar_buttons()
 
-        # 7. Iniciar con Splash Screen
-        self.views['inicio'].render_splash()
+        # 7. Start with Splash Screen
+        self.views['home'].render_splash()
 
-    def _crear_botones_sidebar(self):
-        """Crea los botones de la barra lateral izquierda."""
-        botones = [
-            ("0. Inicio", lambda: self.views['inicio'].render, 1),
-            ("1. Reconocimiento", lambda: self.views['recon'].render, 2),
+    def _create_sidebar_buttons(self):
+        """Creates the left sidebar navigation buttons."""
+        buttons = [
+            ("0. Home", lambda: self.views['home'].render, 1),
+            ("1. Reconnaissance", lambda: self.views['recon'].render, 2),
             ("2. MAC Changer", lambda: self.views['mac'].render, 3),
-            ("3. Auditoría WiFi", lambda: self.views['wifi'].render, 4),
-            ("4. Cracking WPA", lambda: self.views['cracking'].render, 5),
+            ("3. WiFi Audit", lambda: self.views['wifi'].render, 4),
+            ("4. WPA Cracking", lambda: self.views['cracking'].render, 5),
             ("5. NRF24 Jammer", lambda: self.views['gadgets'].render, 6),
-            ("6. Utilidades OS", lambda: self.views['utils'].render, 7),
+            ("6. OS Utilities", lambda: self.views['utils'].render, 7),
         ]
 
-        for texto, cmd_factory, fila in botones:
+        for label, cmd_factory, row in buttons:
             btn = ctk.CTkButton(
                 self.sidebar_frame,
-                text=texto,
+                text=label,
                 command=cmd_factory(),
                 fg_color="transparent",
                 border_width=2,
-                border_color=COLOR_BOTON_ROJO,
-                hover_color=COLOR_BOTON_HOVER,
+                border_color=COLOR_BTN_RED,
+                hover_color=COLOR_BTN_HOVER,
                 font=ctk.CTkFont(size=14, weight="bold")
             )
-            btn.grid(row=fila, column=0, padx=15, pady=8, sticky="ew")
+            btn.grid(row=row, column=0, padx=15, pady=8, sticky="ew")
 
     def clear_main_frame(self):
-        """Limpia todos los widgets del panel principal."""
+        """Clears all widgets from the main panel."""
         for widget in self.main_frame.winfo_children():
             widget.destroy()
         self.back_btn = None
         self.console_textbox = None
 
     def add_back_button(self, callback):
-        """Agrega botón de retroceso en la parte superior."""
+        """Adds a Back navigation button at the top."""
         self.back_btn = ctk.CTkButton(
             self.main_frame,
-            text="← Atrás",
+            text="← Back",
             width=80,
-            fg_color=COLOR_BOTON_GRIS,
-            hover_color=COLOR_BOTON_GRIS_HOVER,
+            fg_color=COLOR_BTN_GRAY,
+            hover_color=COLOR_BTN_GRAY_HOVER,
             command=callback
         )
         self.back_btn.pack(anchor="nw", padx=10, pady=5)
 
     def show_console(self):
-        """Inicializa y empaca la consola de salida gráfica."""
+        """Initializes and packs the graphical output console."""
         if self.console_textbox is None or not self.console_textbox.winfo_exists():
             self.console_textbox = ctk.CTkTextbox(
                 self.main_frame,
                 font=ctk.CTkFont(family="Courier", size=13),
                 fg_color="#0a0a0a",
-                text_color=COLOR_TEXTO_TERMINAL,
+                text_color=COLOR_TEXT_TERMINAL,
                 corner_radius=12,
                 height=250
             )
             self.console_textbox.pack(fill="both", expand=True, padx=20, pady=(15, 20))
 
     def write_console(self, text: str):
-        """Escribe texto en la consola de manera segura."""
+        """Safely appends text to the console."""
         def append():
             try:
                 if self.console_textbox and self.console_textbox.winfo_exists():
@@ -173,7 +173,7 @@ class DesktopApp(ctk.CTk):
 
 
 def run_desktop_app():
-    """Función de arranque de la aplicación de escritorio."""
+    """Entry point for launching the desktop application."""
     app = DesktopApp()
     app.mainloop()
 

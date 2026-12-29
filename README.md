@@ -4,7 +4,7 @@
 
 <h1>DragonFly System</h1>
 
-**Red Team Toolbox** — Auditoría Inalámbrica, HID Attack & Network Offensive
+**Red Team Toolbox** — Wireless Auditing, HID Attack & Network Offensive
 
 <br/>
 
@@ -32,44 +32,46 @@
 
 <br/>
 
-DragonFly es una suite de auditoría y pentesting modular diseñada para operaciones de Red Team en entornos controlados. Proporciona una interfaz unificada para ejecutar técnicas de reconocimiento, ataques inalámbricos, inyección de pulsaciones HID y manipulación de señales RF/Bluetooth, con soporte nativo para hardware portátil basado en SBC y estaciones de trabajo convencionales.
+DragonFly is a modular auditing and penetration testing suite designed for Red Team operations in controlled environments. It provides a unified interface for running reconnaissance techniques, wireless attacks, HID keystroke injection, and RF/Bluetooth signal manipulation, with native support for portable SBC-based hardware as well as conventional workstations.
 
-La arquitectura del sistema separa claramente la lógica de ataque de la capa de presentación, permitiendo despliegues escalables desde una Raspberry Pi Zero con pantalla táctil hasta un entorno de escritorio completo con Kali Linux.
+The system architecture cleanly separates attack logic from the presentation layer, enabling scalable deployments ranging from a Raspberry Pi Zero with a touchscreen to a full Kali Linux desktop environment.
 
 
 <div align="center">
   
-## Edición Raspberry Pi (raspi.py)
+## Raspberry Pi Edition (`raspi.py`)
 
 </div>
 
-### Descripción Técnica
+### Technical Description
 
-Esta variante está optimizada para ejecución en hardware de recursos limitados con interfaces táctiles de baja resolución (320x240 píxeles). Implementa un sistema de navegación por menús jerárquicos con retroalimentación visual en tiempo real, gestión de memoria mediante garbage collection explícito y ejecución asíncrona de comandos para mantener la capacidad de respuesta de la interfaz.
+This variant is optimized for resource-constrained hardware with low-resolution touch interfaces (320x240 pixels). It implements a hierarchical menu navigation system with real-time visual feedback, explicit garbage-collected memory management, and asynchronous command execution to keep the interface responsive.
 
-### Hardware y Sistema Operativo
+The Home menu provides one-tap access to **Recon**, **MAC Changer**, **WiFi Audit**, **NRF24 Jammer**, **Rubber Ducky**, **PoisonTap**, **OS Utilities**, and **Self-Destruct**.
 
-El entorno de ejecución recomendado es el siguiente:
+### Hardware and Operating System
+
+The recommended runtime environment is as follows:
 
 
 
 
 
-| Componente | Especificación |
+| Component | Specification |
 |---|---|
-| Placa | Raspberry Pi Zero 2 WH |
-| Alimentación | Batería PiSugar 3 (o compatible) |
-| Pantalla | Pantalla táctil resistiva/capacitiva de 2.4" (320x240) |
-| Sistema Operativo | Raspberry Pi OS 32-bits lite (sin entorno grafico) |
+| Board | Raspberry Pi Zero 2 WH |
+| Power | PiSugar 3 battery (or compatible) |
+| Display | 2.4" resistive/capacitive touchscreen (320x240) |
+| Operating System | Raspberry Pi OS 32-bit Lite (headless, no desktop environment) |
 
 
 
 
-> Los siguientes enlaces son referencias de ejemplo para orientar la compra del hardware. Los precios y la disponibilidad pueden variar.
+> The following links are sample references to guide hardware sourcing. Prices and availability may vary.
 >
 > - Raspberry Pi Zero 2 WH: [https://a.co/d/0gV3rUaV](https://a.co/d/0gV3rUaV)
-> - Batería PiSugar 3: [https://a.co/d/0bZ2SinO](https://a.co/d/0bZ2SinO)
-> - Pantalla Táctil 2.4": [https://es.aliexpress.com/i/1005005770033042.html?gatewayAdapt=glo2esp](https://es.aliexpress.com/i/1005005770033042.html?gatewayAdapt=glo2esp)
+> - PiSugar 3 Battery: [https://a.co/d/0bZ2SinO](https://a.co/d/0bZ2SinO)
+> - 2.4" Touchscreen Display: [https://es.aliexpress.com/i/1005005770033042.html?gatewayAdapt=glo2esp](https://es.aliexpress.com/i/1005005770033042.html?gatewayAdapt=glo2esp)
 
 ---
 
@@ -82,209 +84,222 @@ El entorno de ejecución recomendado es el siguiente:
 
 ---
 
-### Desglose de Herramientas
+### Tool Breakdown
 
-#### 1. Reconocimiento (Nmap)
+#### 1. Reconnaissance / Recon (Nmap)
 
-Módulo de escaneo de red basado en `nmap`. El operador introduce una IP objetivo mediante un teclado numérico táctil emergente y opcionalmente activa un modo de rango CIDR (`/8`, `/16`, `/24`, `/32`). Los comandos disponibles cubren los flujos de reconocimiento más comunes en un pentest:
+Network scanning module powered by `nmap`. The operator enters a target IP using a popup touch numeric keypad and can optionally enable CIDR range mode (`/8`, `/16`, `/24`, `/32`). The available scan profiles cover the most common reconnaissance workflows in a penetration test:
 
 
 
-| Opción | Descripción |
+| Option | Description |
 |---|---|
-| Descubrimiento | Detección de hosts activos (`-sn`) |
-| Puertos comunes | Top 1000 puertos TCP (`-sS -T3 --top-ports 1000`) |
-| Full TCP | Escaneo completo de los 65535 puertos |
-| Servicios/Versión | Detección de versiones de servicios (`-sV`) |
-| Detección OS | Identificación del sistema operativo (`-O`) |
-| UDP Comunes | Top 100 puertos UDP |
-| Vulnerabilidades | Scripts `vuln` y `exploit` de Nmap |
-| Agresivo | Escaneo combinado (`-A -p-`) |
-| Firewall/IDS | Prueba de reglas de filtrado ACK scan |
-| Scripts servicios | Enumeración HTTP, SMB, FTP, SSH |
-| SSL/TLS | Auditoría de cifrados y certificados |
-| Traceroute | Mapeo de ruta hasta el objetivo |
-| Automatizado | Pipeline completo: descubrimiento, puertos y servicios en secuencia |
+| Host discovery | Active host detection (`-sn`) |
+| Common ports | Top 1000 TCP ports (`-sS -T3 --top-ports 1000`) |
+| Full TCP | Complete scan of all 65,535 TCP ports |
+| Services/versions | Service version detection (`-sV`) |
+| OS detection | Operating system fingerprinting (`-O`) |
+| Common UDP | Top 100 UDP ports |
+| NSE vulnerabilities | Nmap `vuln` and `exploit` scripts |
+| Full aggressive | Combined aggressive scan (`-A -p-`) |
+| Firewall/IDS | ACK scan firewall filtering rules probe |
+| Service scripts | HTTP, SMB, FTP, and SSH enumeration |
+| SSL/TLS | Cipher suite and certificate audit |
+| Traceroute | Route mapping to the target |
+| Automated | Full pipeline: discovery, ports, and services in sequence |
 
 
 
-Cada escaneo crea automáticamente una carpeta de sesión con la marca temporal dentro de `Resultados_Nmap/Auditoria-YYYY-MM-DD-HH-MM-SS/` y guarda la salida en archivos `.txt` numerados. El botón "Ver Resultados" permite navegar y leer estos archivos directamente desde la interfaz táctil.
+Each scan automatically creates a timestamped session folder inside `Results_Nmap/Audit-YYYY-MM-DD-HH-MM-SS/` and saves the output into numbered `.txt` files. The "View Saved Results" button lets you browse and read these files directly from the touch interface.
 
 #### 2. MAC Changer
 
-Permite cambiar la dirección MAC de cualquier interfaz de red detectada en el sistema. Las operaciones disponibles son:
+Changes the MAC address of any network interface detected on the system. Available operations:
 
-- **Ver Estado**: muestra la MAC actual y la original de fábrica.
-- **MAC Random**: genera y aplica una dirección completamente aleatoria.
-- **Reset Original**: restaura la MAC de fábrica del adaptador.
-- **Mismo Fabricante**: aleatoriza solo la porción de dispositivo manteniendo el OUI del fabricante.
+- **Show Status**: displays the current MAC address and the original factory MAC.
+- **Random MAC**: generates and applies a completely random address.
+- **Reset Original**: restores the adapter's factory MAC address.
+- **Same Vendor**: randomizes only the device-specific portion while preserving the manufacturer OUI.
+- **Custom MAC**: lets the operator enter a custom MAC address via the on-screen keyboard.
 
-Cada operación baja la interfaz, aplica el cambio con `macchanger` y la vuelve a levantar automáticamente.
+Each operation brings the interface down, applies the change using `macchanger`, and brings it back up automatically.
 
-#### 3. Auditoría WiFi
+#### 3. WiFi Audit
 
-Módulo central de auditoría inalámbrica. Agrupa seis flujos de ataque/análisis:
+Core wireless auditing module combining passive reconnaissance and active offensive workflows:
 
-- **Reconocimiento WiFi (WiFi Audit 2.0 v1)**: escaneo pasivo single-band o dual-band con una o dos interfaces. Registra SSID, BSSID, canal, banda, señal en dBm y porcentaje, seguridad/cifrado/autenticación, beacons, data/IV, clientes observados por red, fabricante del AP por OUI y un score heurístico de honeypot con motivos. No inyecta tráfico ni identifica el ISP real (solo es posible con conexión/autorización). Los reportes se guardan en `Resultados_Auditoria/Auditoria-{timestamp}/` como `redes.json`, `redes.csv` y `reporte.txt`, y se pueden consultar desde “Explorar Auditorías WiFi”. En dual-band se requieren dos radios con `phy` distintos (por ejemplo, Wi-Fi onboard 2.4 GHz + adaptador USB 5 GHz).
-- **Activar Monitor**: pone la interfaz seleccionada en modo monitor usando `airmon-ng`, terminando procesos conflictivos antes.
-- **Captura Handshake**: escanea redes disponibles durante 15 segundos, permite seleccionar el objetivo y un cliente (o broadcast), y lanza `airodump-ng` para captura simultánea con `aireplay-ng -0` para forzar la reautenticación. Los archivos `.cap` se guardan en `Resultados_Handshake/Auditoria-{timestamp}/`.
-- **Ataque Evil Twin**: flujo completo de AP falso con portal cautivo (ver sección dedicada más adelante).
-- **Evil Twin + Internet**: AP abierto con NAT, DHCP/DNS reales y clientes navegando por la Raspberry Pi; SSID personalizado o clonado, deauth opcional según hardware y captura pcap opcional (ver sección dedicada más adelante).
-- **Desautenticación**: envía paquetes deauth dirigidos a un cliente o en broadcast contra un BSSID objetivo.
-- **Explorar Handshakes / Explorar Evil Twin / Explorar Auditorías WiFi**: navegador de archivos integrado para revisar capturas, credenciales y reportes de reconocimiento de sesiones anteriores.
+- **Passive WiFi Recon (WiFi Audit 2.0 v1)**: single-band or dual-band passive scan using one or two interfaces. Records SSID, BSSID, channel, band, signal in dBm and percentage, security/cipher/authentication, beacons, data/IVs, clients observed per network, AP manufacturer via OUI, and a heuristic honeypot score with reasons. It injects zero traffic and does not identify the real ISP (which is only possible with an authorized connection). Reports are saved in `Results_Audit/Audit-YYYY-MM-DD-HH-MM-SS/` as `networks.json`, `networks.csv`, and `report.txt`, and can be inspected from "Browse WiFi Audits". Dual-band scanning requires two radios on separate `phy` devices (e.g., onboard 2.4 GHz Wi-Fi + 5 GHz USB adapter).
+- **Enable Monitor Mode**: switches the selected interface into monitor mode using `airmon-ng`, terminating conflicting processes first.
+- **Handshake Capture**: scans available networks for 15 seconds, lets you select the target AP and a client (or broadcast), and launches `airodump-ng` for capture alongside `aireplay-ng -0` to force reauthentication. Captured `.cap` files are stored in `Results_Handshake/Audit-YYYY-MM-DD-HH-MM-SS/`.
+- **Evil Twin Attack**: complete rogue AP workflow with a captive portal (see dedicated section below).
+- **Evil Twin + Internet**: open AP with NAT, real DHCP/DNS, and clients browsing through the Raspberry Pi; supports custom or cloned SSIDs, optional deauth depending on hardware, and optional `.pcap` capture (see dedicated section below).
+- **Deauth Attack**: sends deauthentication frames targeting a specific client or broadcast against a target BSSID.
+- **Browse Handshakes / Browse Evil Twin / Browse Clients / Browse WiFi Audits**: built-in file browser for reviewing captures, credentials, client lists, and reconnaissance reports from previous sessions.
 
-#### 4. Gadget NRF24 JAMMER
+#### 4. NRF24 Jammer Gadget
 
-Interfaz de control para el hardware externo Blue-Fly (ESP32). La aplicación detecta automáticamente el puerto serie (`/dev/ttyACM*`, `/dev/ttyUSB*`) y sincroniza con el firmware esperando el mensaje `Gadget listo`. Si el dispositivo se desconecta durante la sesión, el módulo gestiona la reconexión automática sin bloquear la interfaz gráfica. Las funciones disponibles son: iniciar Sweep Jam, detener la interferencia y consultar el estado activo del módulo.
+Control interface for the external Blue-Fly (ESP32) hardware. The application automatically detects the serial port (`/dev/ttyACM*`, `/dev/ttyUSB*`) and synchronizes with the firmware by waiting for the `Gadget ready` message (also compatible with legacy `Gadget listo`). If the device is disconnected mid-session, the module handles automatic reconnection without blocking the GUI. Available controls: start Sweep Jam, stop jamming, and query active module status.
 
 #### 5. Rubber Ducky
 
-Ejecuta scripts de inyección de pulsaciones a través del dispositivo HID USB configurado (`/dev/hidg0`). El módulo lista automáticamente todos los archivos `.txt` contenidos en la carpeta `payloads/` y permite ejecutarlos con un toque. Antes de ejecutar cualquier payload, espera 2 segundos para que el operador posicione el cursor en el sistema objetivo.
+Executes keystroke injection scripts through the configured USB HID device (`/dev/hidg0`). The module automatically lists all `.txt` files inside the `payloads/` folder and executes them with a single tap. Before running any payload, it waits 2 seconds so the operator can focus the target window on the host machine.
 
-#### 6. Ataque Poison (Envenenamiento de Red USB)
+#### 6. PoisonTap (USB Network Poisoning)
 
-Módulo diseñado para interceptar tráfico emulando un adaptador Ethernet sobre USB (ataque estilo PoisonTap). Para utilizarlo, la Raspberry Pi debe estar configurada previamente en el modo de red adecuado desde el menú de Utilidades OS (RNDIS para víctimas Windows o CDC ECM para Mac/Linux). 
+Module designed to intercept traffic by emulating a USB Ethernet adapter (PoisonTap-style attack). Before using it, the Raspberry Pi must be switched to the appropriate USB network mode from **OS Utilities** (RNDIS for Windows targets or CDC ECM for Mac/Linux).
 
-La interfaz permite gestionar el ciclo de vida del ataque subyacente (ejecutado a través de `poison_logic.py`):
-- **Lanzar Ataque**: Reconstruye el perfil USB de red activo (ECM/RNDIS) para limpiar los endpoints del controlador dwc2, levanta `usb0` inmediatamente y arranca DHCP + Responder. Es imprescindible no bajar/subir `usb0` a mano: en víctimas Linux ese ciclo deja el endpoint OUT trabado (`NETDEV WATCHDOG`). Si el perfil activo no incluye red, el ataque se rechaza con un aviso para que se seleccione uno de los perfiles Poison.
-- **Detener Ataque**: Finaliza los procesos de intercepción de manera segura, limpia las reglas de red, restaura los servicios del sistema que se habían detenido y guarda la sesión.
-- **Explorar Logs**: Abre el navegador de archivos integrado apuntando a `Resultados_Poison/`, permitiendo revisar las carpetas de sesión (generadas con marca temporal) y leer directamente los registros capturados desde la interfaz táctil.
+The interface manages the full lifecycle of the underlying attack (executed via `poison_logic.py`):
+- **Start Poison Attack**: Rebuilds the active USB network profile (ECM/RNDIS) to clear the `dwc2` controller endpoints, brings `usb0` up immediately, and launches DHCP + Responder. Do not manually bring `usb0` down/up: on Linux targets that cycle stalls the OUT endpoint (`NETDEV WATCHDOG`). If the active profile does not include networking, the attack is rejected with a warning prompting the operator to pick a Poison profile.
+- **Stop Attack**: Safely terminates interception processes, cleans up network rules, restores previously stopped system services, and saves the session.
+- **Browse Saved Logs**: Opens the built-in file browser pointing to `Results_Poison/`, letting you inspect timestamped session folders and read captured logs directly on the touchscreen.
 
-#### 7. Utilidades OS
+#### 7. OS Utilities
 
-Conjunto de herramientas de soporte operacional, ampliado para gestionar los nuevos perfiles de hardware y conexiones de red de forma nativa:
+Operational support toolkit extended to natively manage hardware profiles and network connections:
 
-- **Cambio de Perfil USB (Gadget Compuesto)**: Reconfigura el puerto OTG de la Pi Zero. Los perfiles gadget se construyen y conmutan **en caliente, sin reiniciar**, y pueden combinar funciones:
-  - **Modo Host**: Para conectar antenas Wi-Fi externas o periféricos (único caso que requiere reinicio).
-  - **Rubber Ducky (HID)**: Emula un teclado USB.
-  - **Poison Windows (RNDIS)** / **Poison Mac/Linux (CDC ECM)**: Emula un adaptador de red USB.
-  - **Ducky + Poison (HID+RNDIS / HID+ECM)**: Teclado y red simultáneos en un solo gadget.
-  El perfil activo se persiste y se reconstruye automáticamente en cada arranque mediante `usb_gadget.service`.
-- **Gestor de Redes Wi-Fi**: Escaneo de redes, conexión táctil (con teclado alfanumérico emergente) y gestión de redes previamente guardadas mediante `nmcli`.
-- **Gestor Bluetooth**: Escaneo, emparejamiento y conexión a dispositivos Bluetooth directamente desde la GUI utilizando `bluetoothctl`.
-- **Sistema**: Monitoreo de almacenamiento, RAM, uso de CPU, conexiones activas, actualización del sistema (APT) y opciones de energía (Reiniciar/Apagar).
+- **Switch USB Profile (Composite Gadget)**: Reconfigures the Pi Zero's OTG port. Gadget profiles are built and **hot-swapped live without rebooting**, and can combine multiple functions:
+  - **Host Mode**: Connects external Wi-Fi adapters or USB peripherals (the only mode requiring a reboot).
+  - **Rubber Ducky (HID)**: Emulates a USB keyboard.
+  - **Poison Windows (RNDIS)** / **Poison Mac/Linux (CDC ECM)**: Emulates a USB network adapter.
+  - **Ducky + Poison (HID+RNDIS / HID+ECM)**: Simultaneous keyboard and network adapter in a single composite gadget.
+  The active profile is persisted and automatically rebuilt on every boot via `usb_gadget.service`.
+- **Wi-Fi Network Manager**: Network scanning, touch-based connection (with a popup alphanumeric keyboard), and saved network management via `nmcli`.
+- **Bluetooth Manager**: Scanning, pairing, and connecting to Bluetooth devices directly from the GUI using `bluetoothctl`.
+- **System**: Storage, RAM, CPU usage, active connections monitoring, system updates (APT), and power controls (Reboot / Power Off).
 
 
 
 ---
 
-### Gestión de Archivos y Sesiones
+### File and Session Management
 
-El script crea y mantiene varios directorios raíz en la misma ubicación desde donde se ejecuta:
+DragonFly creates and maintains output root directories in the project directory:
 
 
-| Directorio | Contenido |
+| Directory | Contents |
 |---|---|
-| `Resultados_Nmap/` | Carpetas de sesión con archivos `.txt` de salida de Nmap |
-| `Resultados_Handshake/` | Capturas `.cap` de handshakes WPA/WPA2 |
-| `Resultados_Auditoria/` | Reportes JSON/CSV/TXT del reconocimiento WiFi pasivo |
-| `Resultados_EvilTwin/` | Archivos `credentials.log` con datos capturados por el portal |
+| `Results_Nmap/` | Session folders containing Nmap `.txt` scan outputs |
+| `Results_Handshake/` | WPA/WPA2 handshake `.cap` captures |
+| `Results_Audit/` | Passive WiFi reconnaissance JSON/CSV/TXT reports (`networks.json`, `networks.csv`, `report.txt`) |
+| `Results_EvilTwin/` | Captive portal `credentials.log` captures and `EvilTwin-NAT-{timestamp}/` NAT sessions |
+| `Results_Poison/` | USB network poisoning (PoisonTap / Responder) session logs |
+| `Results_Clients/` | Connected client enumeration results |
+| `Results_BLE/` | Bluetooth / BLE audit outputs |
+| `Results_RF/` | Sub-1 GHz RF signal captures |
 
 
-Cada sesión genera su propia subcarpeta con nombre `Auditoria-{YYYY-MM-DD-HH-MM-SS}`, garantizando que múltiples ejecuciones no sobreescriban datos anteriores.
+Each standard session creates its own subfolder named `Audit-YYYY-MM-DD-HH-MM-SS` (and `EvilTwin-NAT-{timestamp}/` for Evil Twin + Internet sessions), ensuring repeated runs never overwrite previous evidence.
 
 ---
 
-### Evil Twin y Portales Cautivos
+### Evil Twin and Captive Portals
 
-El flujo del ataque Evil Twin opera en cuatro fases coordinadas:
+The Evil Twin attack workflow runs in four coordinated phases:
 
-1. **Selección de interfaz de AP**: el operador elige la interfaz que emitirá el AP falso.
-2. **Selección de red objetivo**: la herramienta escanea y muestra las redes disponibles. Al seleccionar una, clona su SSID y canal.
-3. **Selección de portal cautivo**: el script lee la carpeta `evil_portals/` y lista todos los subdirectorios que contengan un archivo `index.html`. Cada subdirectorio es un portal independiente.
-4. **Modo de desautenticación**: el operador elige entre deauth broadcast (expulsa a todos los clientes simultáneamente) o deauth dirigido (escanea clientes asociados y selecciona uno o varios).
+1. **AP interface selection**: the operator selects the wireless interface that will broadcast the rogue AP.
+2. **Target network selection**: the tool scans and lists nearby networks. Selecting one clones its SSID and channel.
+3. **Captive portal selection**: the script reads the `evil_portals/` folder and lists every subdirectory containing an `index.html` file. Each subdirectory is a standalone portal.
+4. **Deauthentication mode**: the operator chooses between broadcast deauth (disconnects all clients simultaneously) or targeted deauth (scans associated clients and selects one or more).
 
-Durante el ataque, la herramienta levanta `hostapd` para el AP falso, `dnsmasq` como servidor DHCP/DNS con resolución universal hacia la IP del AP, y un servidor web Python integrado en el puerto 80 que sirve el portal seleccionado. Cualquier petición HTTP que no corresponda a un archivo local es redirigida a `index.html`, completando la trampa del portal cautivo. Las credenciales enviadas por formularios GET y POST se escriben en tiempo real en `Resultados_EvilTwin/Auditoria-{timestamp}/credentials.log`.
+During the attack, DragonFly starts `hostapd` for the rogue AP, `dnsmasq` as a DHCP/DNS server resolving all domains to the AP IP, and an embedded Python web server on port 80 serving the selected portal. Any HTTP request that does not match a local file is redirected to `index.html`, completing the captive portal trap. Credentials submitted through GET or POST forms are logged in real time to `Results_EvilTwin/Audit-YYYY-MM-DD-HH-MM-SS/credentials.log`.
 
-#### Estructura de la carpeta `evil_portals/`
+#### Structure of `evil_portals/`
 
 
 ```
 evil_portals/
-└── nombre_del_portal/
-    ├── index.html          # Página principal del portal (obligatorio)
-    ├── success.html        # Página de redirección post-credencial (opcional)
-    ├── assets/             # Recursos estáticos: CSS, JS, imágenes (opcional)
-    └── capture.php         # Alternativa backend para procesamiento de credenciales (opcional)
+└── portal_name/
+    ├── index.html          # Main portal page (required)
+    ├── success.html        # Post-credential redirect page (optional)
+    ├── assets/             # Static resources: CSS, JS, images (optional)
+    └── capture.php         # Optional backend alternative for credential processing
 ```
 
 
-El repositorio incluye portales por defecto y un conjunto de portales preconfigurados para los principales proveedores de El Salvador. La documentación detallada de cada portal está en [`evil_portals/README.md`](evil_portals/README.md).
+The repository includes generic portals in English as well as regional ISP portals tailored for major providers in El Salvador (intentionally kept in Spanish for regional realism).
 
-#### Portales preconfigurados para El Salvador
+#### Included Captive Portals
 
-| Portal | Proveedor / perfil | IP de administración | Campos principales |
+**Regional ISP portals (El Salvador — Spanish):**
+
+| Portal | Provider / Profile | Admin IP | Primary Fields |
 |---|---|---|---|
 | `cablesat/` | CableSat | `192.168.100.1` | `wifi_password` |
 | `claro/` | Claro Hogar | `192.168.100.1` | `wifi_password` |
-| `tigo/` | Tigo Smart WiFi | `192.168.1.1` | `wifi_password` |
-| `movistar/` | Movistar Fibra | `192.168.1.1` | `wifi_password` |
 | `digicel/` | Digicel Home | `192.168.0.1` | `wifi_password` |
-| `router_generico/` | Router / gateway genérico | `192.168.0.1` | `username`, `password` |
-| `darkweb_burla/` | Concientización estilo darkweb | `192.168.0.1` | `wifi_password` |
+| `movistar/` | Movistar Fibra | `192.168.1.1` | `wifi_password` |
+| `tigo/` | Tigo Smart WiFi | `192.168.1.1` | `wifi_password` |
 
-Cada portal envía también los campos ocultos `isp`, `router_ip`, `router_model` y `portal`, de modo que `credentials.log` conserva el contexto del proveedor y del equipo simulado. Para crear un portal personalizado funcional, el usuario debe cumplir los siguientes requisitos:
+**Generic portals (English):**
 
-- Crear un subdirectorio dentro de `evil_portals/` con cualquier nombre sin espacios.
-- El directorio debe contener obligatoriamente un archivo `index.html` en su raíz. Sin él, el portal no aparecerá listado en la interfaz.
-- El formulario de captura debe enviar los datos mediante `method="GET"` o `method="POST"` con `action="/"` o sin atributo de acción. El servidor de captura registra ambos métodos.
-- Los archivos estáticos (CSS, imágenes, JS) deben referenciarse con rutas relativas. El servidor copia todo el contenido del directorio del portal a `/tmp/` antes de servirlo.
-- El portal debe ser autónomo: no puede depender de recursos externos (CDNs, APIs) ya que el dispositivo víctima no tendrá acceso a internet durante el ataque.
+| Portal | Profile | Admin IP | Primary Fields |
+|---|---|---|---|
+| `generic_router/` | Generic router / gateway | `192.168.0.1` | `username`, `password` |
+| `verification/` | WiFi security verification | — | `password` |
+| `firmware/` | Router firmware update prompt | — | `wifi_password` |
+
+The ISP portals and `generic_router/` also submit hidden fields (`isp`, `router_ip`, `router_model`, and `portal`) so `credentials.log` preserves provider and emulated device context. To add a functional custom portal, follow these requirements:
+
+- Create a subdirectory inside `evil_portals/` with any name containing no spaces.
+- The directory must contain an `index.html` file at its root. Without it, the portal will not appear in the UI.
+- The capture form must submit data via `method="GET"` or `method="POST"` with `action="/"` or no action attribute. The capture server records both methods.
+- Static assets (CSS, images, JS) must use relative paths. The server copies the portal directory contents to `/tmp/` before serving them.
+- The portal must be fully self-contained: do not rely on external resources (CDNs, APIs) because victim devices have no internet access during the attack.
 
 ---
 
 ### Evil Twin + Internet (NAT)
 
-Además del portal cautivo, la vista de Raspberry Pi incorpora **Evil Twin + Internet**. En este modo el AP falso no redirige a un portal: los clientes reciben DHCP y DNS reales y su tráfico IPv4 sale a Internet mediante NAT usando la interfaz upstream de la Raspberry Pi.
+In addition to captive portals, the Raspberry Pi view includes **Evil Twin + Internet**. In this mode, the rogue AP does not redirect clients to a portal: clients receive real DHCP and DNS leases, and their IPv4 traffic is routed to the Internet via NAT through the Raspberry Pi's upstream interface.
 
-Flujo:
+Workflow:
 
-1. Se detectan las radios que pueden ser AP y las interfaces con salida a Internet (`wlan0`, `wlan1`, `eth0`...).
-2. El operador elige primero la radio AP y después la interfaz upstream. Los roles se pueden intercambiar entre las dos radios; no se asignan de forma fija.
-3. El operador selecciona el modo de deauth: sin deauth, single o dual.
-4. El SSID se puede escribir con el teclado virtual o clonar de una red escaneada.
-5. Se elige banda/canal si la radio AP soporta 5 GHz.
-6. Opcionalmente se captura el tráfico del AP en `traffic.pcap` (requiere `tcpdump`).
+1. Radios capable of AP mode and interfaces with Internet access (`wlan0`, `wlan1`, `eth0`, etc.) are automatically detected.
+2. The operator selects the AP radio first and then the upstream interface. Roles can be swapped freely between radios; nothing is hardcoded.
+3. The operator chooses the deauth mode: no deauth, single, or dual.
+4. The SSID can be typed on the virtual keyboard or cloned from a scanned network.
+5. Band and channel are selected if the AP radio supports 5 GHz.
+6. AP traffic can optionally be captured to `traffic.pcap` (requires `tcpdump`).
 
-Si se elige como AP la interfaz que transporta la sesión SSH, la aplicación avisa y permite continuar; el acceso remoto por esa interfaz se perderá mientras el AP esté activo.
+If the interface carrying the active SSH session is selected as the AP, the application warns you before continuing; remote SSH access over that interface will drop while the AP is running.
 
-La sesión se guarda en `Resultados_EvilTwin/EvilTwin-NAT-{timestamp}/` con `session.json`, `README.txt`, logs de hostapd/dnsmasq y, si se activó, `traffic.pcap`. El AP es abierto y los clientes navegan a través de la Pi; HTTPS viaja cifrado y no se descifra.
+The session is stored in `Results_EvilTwin/EvilTwin-NAT-{timestamp}/` with `session.json`, `README.txt`, `hostapd`/`dnsmasq` logs, and—if enabled—`traffic.pcap`. The AP is open and clients browse through the Pi; HTTPS remains encrypted and is not decrypted.
 
-**Limitación de hardware:** el adaptador USB del equipo de referencia puede hacer AP o monitor, pero no ambos a la vez. La radio onboard tampoco emite un AP real en una vif secundaria mientras mantiene la conexión STA. Por eso, con Internet por WiFi solo está disponible el modo **sin deauth**. Para habilitar single se necesita una tercera radio (por ejemplo, Ethernet/USB como upstream, AP en `wlan0` y monitor en `wlan1`); para dual se necesitan dos radios monitor independientes. La interfaz deshabilita automáticamente las opciones que el hardware no puede cumplir.
+**Hardware limitation:** the reference USB adapter can operate in either AP or monitor mode, but not both simultaneously. Likewise, the onboard radio cannot broadcast a true AP on a secondary `vif` while maintaining a STA connection. Consequently, when using WiFi as upstream, only **no deauth** mode is available. Enabling single deauth requires a third radio (for example, Ethernet/USB upstream, AP on `wlan0`, and monitor on `wlan1`); dual deauth requires two independent monitor radios. The UI automatically disables modes unsupported by the current hardware.
 
 ---
 
-### Rubber Ducky — Payloads y Sintaxis
+### Rubber Ducky — Payloads and Syntax
 
-Los scripts de inyección se almacenan como archivos `.txt` dentro de la carpeta `payloads/`. El módulo `ducky_logic.py` los lee línea por línea y los traduce a reportes HID de 8 bytes escritos directamente en `/dev/hidg0`.
+Injection scripts are stored as `.txt` files inside the `payloads/` folder. The `ducky_logic.py` module reads them line by line and translates each instruction into 8-byte HID reports written directly to `/dev/hidg0`.
 
-#### Sintaxis básica soportada
+#### Supported Basic Syntax
 
 
-| Comando | Argumento | Descripción |
+| Command | Argument | Description |
 |---|---|---|
-| `STRING` | texto | Escribe la cadena carácter por carácter |
-| `DELAY` | milisegundos | Pausa la ejecución el tiempo indicado |
-| `ENTER` | — | Tecla Enter |
-| `GUI` | tecla | Tecla Windows/Super + tecla adicional |
-| `ALT` | tecla | Alt + tecla adicional |
-| `CTRL` | tecla | Control + tecla adicional |
-| `SHIFT` | tecla | Shift + tecla adicional |
-| `TAB` | — | Tecla Tab |
-| `ESC` | — | Tecla Escape |
-| `UP / DOWN / LEFT / RIGHT` | — | Teclas de dirección |
-| `SPACE` | — | Barra espaciadora |
-| `BACKSPACE` | — | Retroceso |
-| `DELETE` | — | Suprimir |
-| `REM` | comentario | Línea ignorada (comentario) |
+| `STRING` | text | Types the string character by character |
+| `DELAY` | milliseconds | Pauses execution for the specified duration |
+| `ENTER` | — | Enter key |
+| `GUI` | key | Windows/Super key + additional key |
+| `ALT` | key | Alt + additional key |
+| `CTRL` | key | Control + additional key |
+| `SHIFT` | key | Shift + additional key |
+| `TAB` | — | Tab key |
+| `ESC` | — | Escape key |
+| `UP / DOWN / LEFT / RIGHT` | — | Arrow keys |
+| `SPACE` | — | Spacebar |
+| `BACKSPACE` | — | Backspace key |
+| `DELETE` | — | Delete key |
+| `REM` | comment | Ignored line (comment) |
 
 
-Los caracteres en mayúscula son tratados automáticamente como `Shift + minúscula`. Los caracteres especiales que requieren Shift en distribución US (`:`  `?`  `_`  `+`  `"`  `>`  `<`  `|`  `{`  `}` `~`) están mapeados correctamente. Las combinaciones de dos teclas se escriben en la misma línea separadas por espacio (`GUI r`, `CTRL ALT t`).
+Uppercase characters are automatically handled as `Shift + lowercase`. Special characters requiring Shift on a US keyboard layout (`:` `?` `_` `+` `"` `>` `<` `|` `{` `}` `~`) are properly mapped. Two-key combinations are written on a single line separated by spaces (`GUI r`, `CTRL ALT t`).
 
-**Ejemplo de payload:**
+**Example payload:**
 
 ```
-REM Abrir terminal en Windows
+REM Open terminal on Windows
 DELAY 500
 GUI r
 DELAY 400
@@ -296,21 +311,21 @@ ENTER
 ```
 
 ---
-### Cambio de Interfaz USB: Gadget Compuesto (Host, HID y Red)
+### USB Interface Switching: Composite Gadget (Host, HID, and Network)
 
-La Pi Zero 2 W dispone de un único puerto USB OTG. La suite aprovecha el framework `libcomposite` y el subsistema `configfs` del kernel para reescribir dinámicamente los descriptores USB, permitiendo que la placa asuma diferentes identidades ante el ordenador víctima.
+The Pi Zero 2 W has a single USB OTG port. DragonFly uses the Linux kernel's `libcomposite` framework and `configfs` subsystem to dynamically rewrite USB descriptors, allowing the board to assume different device identities on the target machine.
 
-El motor `dragonfly/core/usb_gadget.py` construye, destruye y **conmuta las funciones del gadget en caliente, sin reiniciar**, mientras el puerto esté en modo periférico. Cada conmutación tarda unos segundos y el host ve una desconexión/reconexión USB. El único cambio que exige reinicio es alternar entre **host** y **periférico**, porque `dr_mode` se fija en `/boot/firmware/config.txt` al arrancar.
+The `dragonfly/core/usb_gadget.py` engine builds, tears down, and **hot-swaps gadget functions live without rebooting** as long as the port is in peripheral mode. Each switch takes a few seconds and appears to the host as a USB disconnect/reconnect. The only change requiring a reboot is switching between **host** and **peripheral** mode, because `dr_mode` is set in `/boot/firmware/config.txt` at boot time.
 
-Perfiles disponibles desde el menú "Utilidades OS" (los gadget se aplican al instante):
+Profiles available from the **OS Utilities** menu (gadget profiles apply immediately):
 
-- **Modo Host (`dr_mode=host`)**: La Pi actúa como controladora, habilitando el uso de tarjetas de red inalámbricas externas o hubs USB. Requiere reinicio.
-- **Rubber Ducky (HID)**: Emula un teclado USB genérico (`idVendor=0x1d6b`, `idProduct=0x0104`). Habilita el dispositivo `/dev/hidg0` para la inyección de pulsaciones del módulo Ducky.
-- **Poison Windows (RNDIS)**: Emula un adaptador de red compatible con el protocolo NDIS remoto de Microsoft (`idVendor=0x0525`, `idProduct=0xa4a2`) con los descriptores Microsoft OS necesarios para la asociación automática del driver en Windows.
-- **Poison Mac/Linux (CDC ECM)**: Emula un adaptador de red estándar CDC ECM (`idVendor=0x0525`, `idProduct=0xa4a1`). Se asigna una **dirección MAC aleatoria** (`host_addr`) en cada inicialización. Esto es una contramedida crítica para evitar que gestores de red estrictos (como NetworkManager en distribuciones Linux modernas) bloqueen o ignoren la interfaz tras múltiples conexiones.
-- **Ducky + Poison Windows (HID+RNDIS)** / **Ducky + Poison Linux (HID+ECM)**: teclado y red simultáneos sobre un mismo gadget compuesto (base para el control remoto y la exfiltración).
+- **Host Mode (`dr_mode=host`)**: The Pi acts as a USB host controller, enabling external wireless adapters or USB hubs. Requires a reboot.
+- **Rubber Ducky (HID)**: Emulates a generic USB keyboard (`idVendor=0x1d6b`, `idProduct=0x0104`). Exposes `/dev/hidg0` for Rubber Ducky keystroke injection.
+- **Poison Windows (RNDIS)**: Emulates a network adapter compatible with Microsoft's Remote NDIS protocol (`idVendor=0x0525`, `idProduct=0xa4a2`), including Microsoft OS descriptors for automatic Windows driver binding.
+- **Poison Mac/Linux (CDC ECM)**: Emulates a standard CDC ECM network adapter (`idVendor=0x0525`, `idProduct=0xa4a1`). A **random MAC address** (`host_addr`) is assigned on every initialization—an essential countermeasure preventing strict network managers (such as NetworkManager on modern Linux distributions) from blocking or ignoring the interface across repeated connections.
+- **Ducky + Poison Windows (HID+RNDIS)** / **Ducky + Poison Linux (HID+ECM)**: Simultaneous keyboard and network adapter within a single composite gadget (enabling remote control and exfiltration workflows).
 
-*Nota técnica: el perfil elegido se persiste en `/etc/dragonfly/gadget_profile` y se reconstruye automáticamente en cada arranque mediante `/usr/local/bin/usb_gadget.sh` y el servicio `usb_gadget.service` (oneshot). La administración manual también está disponible por CLI:*
+*Technical note: the selected profile is persisted in `/etc/dragonfly/gadget_profile` and automatically rebuilt at boot via `/usr/local/bin/usb_gadget.sh` and the oneshot `usb_gadget.service` unit. Manual administration is also available via CLI:*
 
 ```bash
 sudo python3 -m dragonfly.core.usb_gadget status
@@ -321,85 +336,85 @@ sudo python3 -m dragonfly.core.usb_gadget apply hid_rndis
 
 <div align="center">
   
-## Edición de Escritorio — `desktop.py`
+## Desktop Edition — `desktop.py`
 
 </div>
 
-### Descripción Técnica
+### Technical Description
 
-La edición de escritorio está adaptada para entornos de escritorio convencionales, estaciones de trabajo o placas de alto rendimiento. A diferencia de la versión para Raspberry Pi, esta variante es completamente multiplataforma dentro del ecosistema Linux, siendo compatible con **Kali Linux, Parrot OS, Debian, Ubuntu, Arch Linux, Manjaro y Fedora**. Esta amplia compatibilidad es posible gracias al script de autoinstalación unificado (`install_desktop.sh`), el cual automatiza por completo la detección del entorno de ejecución y el despliegue correlativo de dependencias (proceso que se detallará de forma minuciosa en las siguientes secciones).
+The desktop edition is designed for conventional desktop environments, workstations, and higher-performance boards. Unlike the Raspberry Pi edition, this variant is cross-platform across the Linux ecosystem and supports **Kali Linux, Parrot OS, Debian, Ubuntu, Arch Linux, Manjaro, and Fedora**. This broad compatibility is handled by the unified auto-installer script (`installers/install_desktop.sh`), which automatically detects the host OS and deploys all matching dependencies (detailed below).
 
-La interfaz gráfica está construida utilizando `customtkinter`, lo que proporciona widgets modernos, bordes redondeados y una estética *Dark Mode* refinada. La ventana arranca en modo pantalla completa con la propiedad *topmost* activa, presentando un *sidebar* fijo con los módulos de navegación a la izquierda y un panel de contenido con scroll interactivo a la derecha.
+The GUI is built with `customtkinter`, providing modern widgets, rounded styling, and a refined *Dark Mode* aesthetic. The window launches fullscreen with the *topmost* attribute enabled, featuring a fixed left navigation *sidebar* (**Home**, **Reconnaissance**, **MAC Changer**, **WiFi Audit**, **WPA Cracking**, **NRF24 Jammer**, **OS Utilities**) and a scrollable main content panel on the right.
 
-Esta versión elimina intencionalmente los vectores de ataque físico y de proximidad (Rubber Ducky, PoisonTap, Bluetooth) que dependen del controlador USB OTG exclusivo de la Raspberry Pi Zero, enfocándose en el aprovechamiento de los recursos de hardware locales para la auditoría de redes inalámbricas y fuerza bruta offline.
+This edition intentionally omits physical and proximity attack vectors (**Rubber Ducky**, **PoisonTap**, Bluetooth gadget profiles) that rely on the Raspberry Pi Zero's dedicated USB OTG controller, focusing instead on leveraging local workstation hardware for wireless auditing and offline brute-force cracking.
 
-### Diferencias respecto a la edición Raspberry Pi
+### Differences Compared to the Raspberry Pi Edition
 
-| Característica | Edición Raspi (`raspi.py`) | Edición Desktop (`desktop.py`) |
+| Feature | Raspi Edition (`raspi.py`) | Desktop Edition (`desktop.py`) |
 |---|---|---|
-| Framework GUI | `tkinter` nativo (Optimizado táctil) | `customtkinter` (Moderno, Dark Mode) |
-| Layout | Menús apilados en panel único | Sidebar lateral fijo + panel principal |
-| Rubber Ducky / PoisonTap | Soportado nativamente (Hardware OTG) | **No disponible** (hardware estándar sin OTG) |
-| Cracking WPA (Fuerza Bruta) | **No disponible** (Limitación de CPU) | **Soportado** (`aircrack-ng` + explorador de diccionarios) |
-| NRF24 Jammer (Blue-Fly) | Vía USB serie | Vía USB serie |
-| Cambio de Perfiles USB | Disponible (Host, Gadget, RNDIS, ECM) | No aplicable |
+| GUI Framework | Native `tkinter` (Touch-optimized) | `customtkinter` (Modern, Dark Mode) |
+| Layout | Stacked menus in a single panel | Fixed sidebar + main content panel |
+| Rubber Ducky / PoisonTap | Natively supported (OTG hardware) | **Unavailable** (standard hardware without OTG) |
+| WPA Cracking (Brute Force) | **Unavailable** (CPU constraints) | **Supported** (`aircrack-ng` + wordlist browser) |
+| NRF24 Jammer (Blue-Fly) | Via USB serial | Via USB serial |
+| USB Profile Switching | Available (Host, Gadget, RNDIS, ECM) | Not applicable |
 
 ---
 
-### Módulos Exclusivos y Modificaciones
+### Exclusive Modules and Modifications
 
-#### 1. Cracking WPA (Ataque de Diccionario)
-Aprovechando la potencia de CPU de una estación de trabajo, la versión de escritorio incluye un módulo dedicado para romper handshakes capturados previamente.
-- **Navegador de Capturas**: El operador selecciona la carpeta de la sesión dentro de `Resultados_Handshake/` y elige el archivo `.cap` objetivo.
-- **Explorador de Diccionarios**: Permite abrir un cuadro de diálogo del sistema (`filedialog`) para buscar diccionarios `.txt` personalizados, cargando por defecto `/usr/share/wordlists/rockyou.txt`.
-- **Ejecución Controlada**: Lanza `aircrack-ng` en un hilo separado mostrando el progreso de la fuerza bruta en la consola en tiempo real, con botones de bloqueo de seguridad para iniciar y detener el ataque forzosamente sin congelar la interfaz.
+#### 1. WPA Cracking (Dictionary Attack)
+Taking advantage of workstation CPU performance, the desktop edition includes a dedicated module for cracking previously captured handshakes:
+- **Capture Browser**: Select a session folder inside `Results_Handshake/` and pick the target `.cap` file.
+- **Wordlist Browser**: Opens a native file dialog (`filedialog`) to select custom `.txt` wordlists, defaulting to `/usr/share/wordlists/rockyou.txt`.
+- **Controlled Execution**: Runs `aircrack-ng` in a background thread, streaming real-time cracking output to the console with safe start/stop controls that keep the UI responsive.
 
-#### 2. NRF24 Jammer Adaptado
-El control del gadget físico Blue-Fly (ESP32) se mantiene funcional. Se rediseñó la interfaz con los componentes de `customtkinter` para mostrar indicadores visuales de estado (Conectado en verde / Desconectado en rojo) y botones de acción rápida para iniciar o detener el barrido de radiofrecuencia en la banda de 2.4 GHz.
+#### 2. Adapted NRF24 Jammer
+Full control of the external Blue-Fly (ESP32) hardware gadget is retained. The interface is redesigned with `customtkinter` components featuring live status indicators (green when connected, red when disconnected) and quick-action buttons to start or stop the 2.4 GHz RF sweep.
 
-#### 3. Utilidades OS Purificadas
-El módulo de utilidades se ha limpiado de todas las funciones exclusivas de la Pi Zero. Ahora se centra estrictamente en:
-- **Gestión Inalámbrica**: Escaneo y conexión a redes Wi-Fi a través de `nmcli`, solicitando contraseñas mediante pop-ups nativos (`CTkInputDialog`).
-- **Monitoreo de Recursos**: Botones de acceso rápido para consultar el almacenamiento (`df -h`), RAM (`free -h`), top de procesos por CPU y conexiones activas (`ss -tulnp`).
-- **Control de Energía**: Comandos directos para apagar o reiniciar la máquina.
+#### 3. Streamlined OS Utilities
+The utilities module removes Pi Zero-specific hardware tools and focuses strictly on:
+- **Wireless Management**: Scanning and connecting to Wi-Fi networks via `nmcli`, prompting for credentials using native dialogs (`CTkInputDialog`).
+- **Resource Monitoring**: Quick-access buttons for disk usage (`df -h`), RAM (`free -h`), top CPU processes, and active network connections (`ss -tulnp`).
+- **Power Control**: Direct commands to reboot or power off the machine.
 
 ---
 
 <div align="center">
 
-## Instalación
+## Installation
 
 </div>
 
-El sistema DragonFly utiliza **dos instaladores independientes** ubicados en la carpeta `installers/`, uno para cada variante de la suite. La separación responde a que los entornos de ejecución son radicalmente diferentes: la edición Raspberry Pi se despliega sobre un sistema sin entorno gráfico (OS Lite) y requiere construir un modo kiosco desde cero, mientras que la edición de escritorio debe ser portable entre distribuciones y registrarse como un binario global del sistema.
+DragonFly ships with **two standalone installers** located in `installers/`, one for each edition of the suite. They are kept separate because the target environments differ fundamentally: the Raspberry Pi edition deploys onto a headless OS (Raspberry Pi OS Lite) and constructs a kiosk GUI from scratch, whereas the desktop edition must work across multiple Linux distributions and register a global system executable.
 
-Ambos scripts comparten la misma lógica de detección de la ruta raíz del proyecto: al estar alojados dentro de `installers/`, resuelven automáticamente el directorio padre con `$(dirname "$0")/..`, por lo que **no es necesario moverlos ni copiarlos** antes de ejecutarlos.
+Both scripts share the same project-root resolution logic: because they live in `installers/`, they automatically resolve the parent directory via `$(dirname "$0")/..`, so **you do not need to move or copy them** before running.
 
-### Clonar el repositorio
+### Clone the Repository
 
 ```bash
 git clone https://github.com/whoamijason/DragonFly.git
 cd DragonFly
 ```
 
-A partir de aquí, el proceso de instalación diverge según el hardware de destino. Elige la sección correspondiente a continuación.
+From here, follow the installation guide matching your target hardware.
 
 ---
 
 <div align="center">
 
-## Instalación — `installers/install_raspi.sh`
-### Edición Raspberry Pi OS Lite (Sin Entorno Gráfico)
+## Installation — `installers/install_raspi.sh`
+### Raspberry Pi OS Lite Edition (Headless)
 
 </div>
 
-### Descripción General
+### Overview
 
-Este instalador automatiza el despliegue completo de `raspi.py` sobre **Raspberry Pi OS 32-bits Lite**, una imagen sin entorno de escritorio preinstalado. A diferencia de la versión anterior (que dependía de LXDE y `lxterminal`), la nueva arquitectura construye un entorno gráfico minimalista propio basado en **X11 + Openbox** que arranca directamente en modo kiosco, sin barra de tareas, sin gestor de archivos y sin ningún proceso de escritorio innecesario que compita por los recursos de la Pi Zero 2 W.
+This installer automates the complete deployment of `raspi.py` on **Raspberry Pi OS 32-bit Lite**, an image with no preinstalled desktop environment. Unlike earlier versions (which relied on LXDE and `lxterminal`), the current architecture builds its own minimal graphical environment using **X11 + Openbox** that boots straight into kiosk mode—no taskbar, no file manager, and no extra desktop daemons competing for Pi Zero 2 W resources.
 
-El modo kiosco se activa automáticamente en el arranque: la Pi realiza autologin en consola en `tty1` y lanza `startx`, que a su vez ejecuta `openbox` en segundo plano y arranca `raspi.py` como proceso principal del display. Si la aplicación se cierra, la sesión X termina con ella.
+Kiosk mode activates automatically on boot: the Pi performs console autologin on `tty1` and executes `startx`, which launches `openbox` in the background and runs `raspi.py` as the primary X session process. If the app exits, the X session ends cleanly with it.
 
-El script debe ejecutarse con privilegios de root y detecta automáticamente el usuario real (incluso bajo `sudo`) a través de `$SUDO_USER`, de forma que todos los archivos de configuración del espacio de usuario (`.xinitrc`, `.profile`) se escriben en el directorio home correcto y con la propiedad correcta.
+Run the script with root privileges. It automatically detects the real user (even under `sudo`) via `$SUDO_USER` so all user-space configuration files (`.xinitrc`, `.profile`) are written to the proper home directory with correct ownership.
 
 ```bash
 sudo ./installers/install_raspi.sh
@@ -407,40 +422,40 @@ sudo ./installers/install_raspi.sh
 
 ---
 
-### Opciones del menú de instalación (`install_raspi.sh`)
+### Installer Menu Options (`install_raspi.sh`)
 
-| Opción | Descripción |
+| Option | Description |
 |---|---|
-| **1) Instalación Completa** | Ejecuta las cuatro fases en secuencia (Todo-en-Uno OS Lite). Recomendado para un despliegue limpio desde cero. |
-| **2) Solo Dependencias** | Instala únicamente los paquetes APT (sistema base, motor X11, herramientas de red y auditoría). |
-| **3) Solo USB Gadget** | Crea y registra el script `/usr/local/bin/usb_gadget.sh` con el descriptor HID de teclado. |
-| **4) Solo Entorno Kiosco y Sudoers** | Genera `.xinitrc`, configura la pantalla TFT, activa el autologin y escribe la regla `sudoers`. |
-| **5) Solo Responder** | Clona o actualiza el repositorio de Responder en `/opt/Responder` y genera sus certificados SSL. |
-| **6) Eliminar Instalación** | Deshace todas las acciones del instalador de forma selectiva, sin tocar los paquetes APT del sistema. |
-| **7) Salir** | Termina sin realizar cambios. |
+| **1) Full Installation (All-in-One OS Lite)** | Runs all four phases in sequence. Recommended for a clean deployment from scratch. |
+| **2) Install Dependencies Only (APT + X11)** | Installs only APT packages (base system, X11 graphics stack, networking, and auditing tools). |
+| **3) Configure USB Gadget Only** | Creates and registers `/usr/local/bin/usb_gadget.sh` and `usb_gadget.service` for persistent USB gadget profiles. |
+| **4) Configure Kiosk Environment & Sudoers Only** | Generates `.xinitrc`, configures the TFT framebuffer, enables console autologin, and adds the `sudoers` rule. |
+| **5) Install and Configure Responder** | Clones or updates Responder in `/opt/Responder` and generates its SSL certificates. |
+| **6) Remove Full Installation (Uninstall)** | Selectively reverses all installer changes without removing system APT packages. |
+| **7) Exit** | Exits without making any changes. |
 
 ---
 
-### Flujo recomendado: Edición Raspberry Pi OS Lite
+### Recommended Workflow: Raspberry Pi OS Lite Edition
 
-La instalación para la Pi Zero 2 W comprende **cuatro fases**. Se recomienda ejecutarlas en el orden que ofrece la opción `1` (Todo-en-Uno) o de forma modular si se desea un despliegue más controlado.
+Deploying onto a Pi Zero 2 W involves **four phases**. Running option `1` (All-in-One) executes them in order, or you can invoke individual phases modularly.
 
 ---
 
-#### Fase 1 — Dependencias del sistema (Opción 2)
+#### Phase 1 — System Dependencies (Option 2)
 
-Actualiza los repositorios APT e instala todos los paquetes necesarios para que `raspi.py` opere con capacidades completas. El bloque de paquetes es significativamente más amplio que en la versión anterior, ya que ahora incluye el motor gráfico completo para construir el entorno X11 desde cero:
+Updates APT repositories and installs all required packages so `raspi.py` operates with full functionality, including the complete X11 graphics stack built from scratch:
 
-**Paquetes de aplicación y auditoría:**
+**Application and auditing packages:**
 ```
 python3  python3-tk  python3-serial  python3-pil  python3-pil.imagetk
 python3-netifaces  python3-aioquic
-nmap  macchanger  aircrack-ng  hostapd  dnsmasq  iptables  tcpdump
+nmap  macchanger  aircrack-ng  iw  ieee-data  hostapd  dnsmasq  iptables  tcpdump
 network-manager  bluez  rfkill
 git  openssl
 ```
 
-**Motor gráfico X11 y controladores:**
+**X11 graphics stack and drivers:**
 ```
 xserver-xorg  xinit  x11-xserver-utils
 xserver-xorg-input-libinput  xserver-xorg-input-evdev
@@ -449,55 +464,50 @@ xfonts-base  xfonts-75dpi
 xserver-xorg-video-fbdev
 ```
 
-> **Nota sobre `python3-aioquic` y `python3-netifaces`:** estas librerías se instalan directamente desde APT (sin `pip`) para garantizar la compatibilidad con la arquitectura ARMv7 de 32-bits del OS Lite, donde compilar extensiones C desde PyPI puede fallar por ausencia de herramientas de compilación.
+> **Note on `python3-aioquic` and `python3-netifaces`:** these libraries are installed directly via APT (rather than `pip`) to ensure compatibility with 32-bit ARMv7 on OS Lite, where compiling C extensions from PyPI can fail without build toolchains.
 
-> **Nota sobre `lxterminal`:** la dependencia de `lxterminal` presente en la versión anterior ha sido eliminada. El nuevo modo kiosco no necesita un emulador de terminal, ya que `raspi.py` se ejecuta directamente como proceso X11 gestionado por Openbox.
-
----
-
-#### Fase 2 — USB Gadget HID (Opción 3)
-
-Genera el script `/usr/local/bin/usb_gadget.sh` y lo hace ejecutable. Este script es invocado automáticamente por `raspi.py` cuando el operador activa el modo Rubber Ducky desde el menú de Utilidades OS.
-
-La lógica interna del script realiza las siguientes operaciones en orden:
-
-1. **Limpieza de gadget anterior:** si existe un gadget `g1` previo en `/sys/kernel/config/usb_gadget/`, desvincula su UDC, espera 1 segundo y elimina el árbol de directorios completo para partir siempre de un estado limpio.
-2. **Carga de módulos del kernel:** carga `libcomposite` y `usb_f_hid` explícitamente por si el sistema no los cargó aún.
-3. **Creación del descriptor USB:**
-   - `idVendor`: `0x1d6b` (Linux Foundation)
-   - `idProduct`: `0x0104` (Multifunction Composite Gadget)
-   - Fabricante declarado: `Raspberry Pi` / Producto: `Pi Zero HID Keyboard`
-4. **Registro del descriptor HID:** embebe el descriptor de reporte de teclado estándar (45 bytes, report length 8) directamente en `functions/hid.usb0/report_desc` sin depender de archivos externos.
-5. **Enlace y activación:** vincula la función HID a la configuración `c.1` y escribe el nombre del UDC activo (detectado dinámicamente con `ls /sys/class/udc | head -1`) en el archivo `UDC` para activar el gadget.
-
-> El script incluye una pausa de 2 segundos antes de la activación del UDC para permitir que el subsistema USB del kernel complete la enumeración del bus, evitando errores de inicialización intermitentes.
+> **Note on `lxterminal`:** the legacy `lxterminal` dependency has been removed. The kiosk setup no longer requires a terminal emulator because `raspi.py` runs directly as an X11 process managed by Openbox.
 
 ---
 
-#### Fase 3 — Entorno Kiosco X11 y Permisos (Opción 4)
+#### Phase 2 — Composite USB Gadget (Option 3)
 
-Esta es la fase más diferente respecto al instalador anterior. En lugar de crear una entrada `.desktop` para LXDE, se construye un entorno de arranque gráfico mínimo desde cero. El proceso se divide en cinco sub-pasos:
+Generates `/usr/local/bin/usb_gadget.sh` and installs the `usb_gadget.service` systemd unit, persisting the default profile (`hid`) in `/etc/dragonfly/gadget_profile`. At boot—and whenever the operator switches profiles live from **OS Utilities**—the `dragonfly.core.usb_gadget` engine performs the following steps:
 
-**3.1 — Archivo `.xinitrc`**
+1. **Clean up previous gadget:** if an existing gadget is present in `/sys/kernel/config/usb_gadget/`, unbinds its UDC and removes the directory tree to guarantee a clean state.
+2. **Load kernel modules:** loads `libcomposite` and the required function modules (`usb_f_hid`, `usb_f_ecm`, `usb_f_rndis`).
+3. **Create USB descriptors:**
+   - Default HID profile: `idVendor=0x1d6b` (Linux Foundation), `idProduct=0x0104` (Multifunction Composite Gadget)
+   - Distinct PIDs for `ecm`, `rndis`, `hid_ecm`, and `hid_rndis` so Windows does not reuse stale cached drivers after hot-swaps.
+4. **Register HID report descriptor:** embeds the standard 45-byte keyboard report descriptor (report length 8) directly into `functions/hid.usb0/report_desc` with no external file dependencies.
+5. **Bind and activate:** links the requested functions to configuration `c.1` and writes the active UDC name (detected from `/sys/class/udc`) into the `UDC` file to activate the gadget.
 
-Se genera `~/.xinitrc` en el home del usuario real. Este archivo es invocado por `startx` y define la sesión X completa:
+---
+
+#### Phase 3 — X11 Kiosk Environment and Permissions (Option 4)
+
+Constructs a minimal graphical boot environment from scratch in five sub-steps:
+
+**3.1 — `.xinitrc` file**
+
+Creates `~/.xinitrc` in the real user's home directory. Invoked by `startx`, it defines the entire X session:
 
 ```sh
-xset -dpms        # Desactiva la gestión de energía del monitor (DPMS)
-xset s off        # Desactiva el protector de pantalla
-xset s noblank    # Impide que la pantalla se ponga en negro
+xset -dpms        # Disable monitor power management (DPMS)
+xset s off        # Disable screensaver
+xset s noblank    # Prevent screen blanking
 
-openbox &         # Lanza el gestor de ventanas en segundo plano
+openbox &         # Start lightweight window manager in the background
 
-# Ejecuta raspi.py como proceso principal de la sesión
-exec sudo /usr/bin/python3 /ruta/del/proyecto/raspi.py
+# Run raspi.py as the primary X session process
+exec sudo /usr/bin/python3 /path/to/project/raspi.py
 ```
 
-Cuando `raspi.py` termina (por un apagado del sistema desde la propia GUI, por ejemplo), el `exec` hace que la sesión X se cierre junto con él, devolviendo el control a la consola en `tty1`.
+When `raspi.py` terminates (for instance, on shutdown from the GUI), `exec` ensures the X session exits alongside it, returning control to `tty1`.
 
-**3.2 — Configuración del framebuffer TFT (`99-fbdev.conf`)**
+**3.2 — TFT Framebuffer Configuration (`99-fbdev.conf`)**
 
-Crea el archivo `/usr/share/X11/xorg.conf.d/99-fbdev.conf` para que Xorg use el framebuffer de la pantalla TFT conectada a la Pi (`/dev/fb1`) como dispositivo de vídeo principal, en lugar del HDMI:
+Creates `/usr/share/X11/xorg.conf.d/99-fbdev.conf` (along with automatic boot recovery via `/usr/local/bin/df-tft-recover.sh`) so Xorg binds to the Pi's TFT framebuffer (`/dev/fb1` or dynamically detected `/dev/fbN`) instead of HDMI:
 
 ```
 Section "Device"
@@ -507,108 +517,108 @@ Section "Device"
 EndSection
 ```
 
-> Si tu pantalla TFT requiere una superposición específica en `/boot/firmware/config.txt` (por ejemplo, `dtoverlay=ili9341`), ese paso debe realizarse manualmente antes de instalar, ya que varía según el modelo exacto de pantalla.
+> If your TFT display requires a specific device-tree overlay in `/boot/firmware/config.txt` (e.g., `dtoverlay=ili9341`), configure it manually beforehand, as overlay parameters depend on the exact display hardware.
 
-**3.3 — Autologin en consola**
+**3.3 — Console Autologin**
 
-Invoca `raspi-config nonint do_boot_behaviour B2` para configurar el modo de arranque **"Console Autologin"**, de forma que la Pi inicie sesión automáticamente en `tty1` con el usuario configurado sin requerir contraseña en la consola. Si `raspi-config` no está disponible en el sistema, esta sub-fase se omite con un aviso y debe configurarse manualmente (habitualmente editando el servicio `getty@tty1.service` con `systemd`).
+Runs `raspi-config nonint do_boot_behaviour B2` to enable **"Console Autologin"**, automatically logging the configured user into `tty1` without prompting for a password. If `raspi-config` is unavailable, this step prints a notice and must be configured manually (typically via `getty@tty1.service` in `systemd`).
 
-**3.4 — Disparo automático de `startx` desde `.profile`**
+**3.4 — Automatic `startx` Trigger in `.profile`**
 
-Añade el siguiente bloque al final de `~/.profile` del usuario real:
+Appends the following block to the real user's `~/.profile`:
 
 ```bash
-# Iniciar entorno grafico para DragonFly automaticamente
+# Automatically start graphical environment for DragonFly
 if [[ -z $DISPLAY ]] && [[ $(tty) = /dev/tty1 ]]; then
     startx
 fi
 ```
 
-Esta condición garantiza que `startx` solo se invoque cuando:
-- No existe una variable `$DISPLAY` activa (no hay sesión X ya corriendo).
-- El login ocurre específicamente en `tty1` (la consola del autologin).
+This ensures `startx` only triggers when:
+- No `$DISPLAY` is currently set (no X session is already running).
+- The login occurs specifically on `tty1` (the autologin console).
 
-De este modo, las sesiones SSH o logins desde otras TTYs no intentarán lanzar X11.
+SSH sessions and logins on other TTYs will never attempt to launch X11.
 
-El instalador verifica antes de escribir si el bloque ya existe en `.profile` (comprobando la presencia de `startx`) para evitar duplicados en caso de re-ejecución del instalador.
+The installer checks whether `startx` is already present in `.profile` before writing to avoid duplicate entries on re-runs.
 
-**3.5 — Regla `sudoers` sin contraseña**
+**3.5 — Passwordless `sudoers` Rule**
 
-Escribe `/etc/sudoers.d/010_dragonfly` con los permisos correctos (`0440`):
+Writes `/etc/sudoers.d/010_dragonfly` with strict `0440` permissions:
 
 ```
-<usuario> ALL=(ALL) NOPASSWD: /usr/bin/python3 /ruta/proyecto/raspi.py
+<user> ALL=(ALL) NOPASSWD: /usr/bin/python3 /path/to/project/raspi.py
 ```
 
-Esta regla es necesaria porque `raspi.py` es lanzado desde `.xinitrc` con `sudo` y el entorno X11 no dispone de ningún agente de contraseñas. La regla se limita estrictamente al binario Python con la ruta exacta del proyecto, minimizando la superficie de exposición del `NOPASSWD`.
+This is required because `.xinitrc` launches `raspi.py` via `sudo` inside an X11 session without a password agent. Restricting the rule strictly to the exact Python binary and project script path minimizes `NOPASSWD` exposure.
 
 ---
 
-#### Fase 4 — Responder (Opción 5)
+#### Phase 4 — Responder (Option 5)
 
-Instala y configura **Responder** (herramienta de envenenamiento LLMNR/NBT-NS/mDNS) en `/opt/Responder`:
+Installs and configures **Responder** (LLMNR/NBT-NS/mDNS poisoner) under `/opt/Responder`:
 
-1. **Clonado:** si `/opt/Responder` no existe, clona el repositorio oficial `https://github.com/lgandx/Responder.git`. Si ya existe (reinstalación), ejecuta `git pull` para actualizarlo al último commit disponible.
-2. **Permisos de directorio:** aplica `chmod -R 755` para garantizar que `raspi.py` pueda leer y ejecutar los scripts sin errores de permisos.
-3. **Generación de certificados SSL:** crea el directorio `/opt/Responder/certs/` y genera un certificado autofirmado RSA-2048 válido por 10 años de forma desatendida:
+1. **Clone/Update:** if `/opt/Responder` does not exist, clones `https://github.com/lgandx/Responder.git`. If it already exists, runs `git pull` to update to the latest commit.
+2. **Permissions:** applies `chmod -R 755` so `raspi.py` can read and invoke Responder without permission issues.
+3. **SSL Certificate Generation:** creates `/opt/Responder/certs/` and generates a self-signed RSA-2048 certificate valid for 10 years non-interactively:
    ```
-   /opt/Responder/certs/responder.key   (chmod 600 — solo root)
-   /opt/Responder/certs/responder.crt   (chmod 644 — lectura pública)
+   /opt/Responder/certs/responder.key   (chmod 600 — root only)
+   /opt/Responder/certs/responder.crt   (chmod 644 — world readable)
    ```
-   El CN del certificado se establece en `DragonFly`. Estos certificados son utilizados por Responder para los módulos HTTPS y LDAPS, y deben existir antes de lanzarlo por primera vez.
+   The certificate CN is set to `DragonFly`. Responder requires these certificates for its HTTPS and LDAPS modules before first launch.
 
 ---
 
-#### Desinstalación (Opción 6)
+#### Uninstallation (Option 6)
 
-El proceso de desinstalación es **quirúrgico**: elimina únicamente los componentes que el instalador creó, preservando los paquetes APT instalados para evitar romper otras herramientas que el operador pueda tener en el sistema. Las acciones son:
+Uninstallation is **surgical**: it removes only components created by the installer while leaving APT packages intact so other operator tools on the system are never broken:
 
-| Componente | Acción |
+| Component | Action |
 |---|---|
-| `/opt/Responder` | Eliminado con `rm -rf` |
-| `/usr/local/bin/usb_gadget.sh` | Eliminado |
-| Gadget activo en `sysfs` | Desvinculado del UDC y eliminado de `/sys/kernel/config/usb_gadget/g1` |
-| `~/.xinitrc` | Eliminado |
-| `/usr/share/X11/xorg.conf.d/99-fbdev.conf` | Eliminado |
-| Bloque en `~/.profile` | Extraído limpiamente línea por línea con `awk` |
-| `/etc/sudoers.d/010_dragonfly` | Eliminado |
-| Paquetes APT | **No eliminados** (por diseño) |
+| `/opt/Responder` | Removed with `rm -rf` |
+| `/usr/local/bin/usb_gadget.sh` | Removed |
+| Active gadget in `sysfs` | Unbound from UDC and removed from `/sys/kernel/config/usb_gadget/` |
+| `~/.xinitrc` | Removed |
+| `/usr/share/X11/xorg.conf.d/99-fbdev.conf` | Removed |
+| Autostart block in `~/.profile` | Cleanly stripped line by line with `awk` |
+| `/etc/sudoers.d/010_dragonfly` | Removed |
+| APT packages | **Preserved** (by design) |
 
 ---
 
-### Primer arranque tras la instalación
+### First Boot After Installation
 
-Tras completar las cuatro fases, se recomienda reiniciar:
+After completing all four phases, reboot the Pi:
 
 ```bash
 sudo reboot
 ```
 
-En el siguiente inicio, la secuencia completa es automática:
+On the next startup, the entire boot sequence is automatic:
 
 ```
-Encendido → Autologin en tty1 → .profile ejecuta startx
-→ .xinitrc configura X11 + Openbox → raspi.py arranca en pantalla completa
+Power On → Console autologin on tty1 → .profile runs startx
+→ .xinitrc starts X11 + Openbox → raspi.py launches fullscreen
 ```
 
-El operador verá directamente la interfaz táctil de DragonFly sin ninguna interacción manual.
+The DragonFly touch interface appears directly with no manual intervention required.
 
 ---
 
 <div align="center">
 
-## Instalación — `installers/install_desktop.sh`
-### Edición de Escritorio — Multiplataforma
+## Installation — `installers/install_desktop.sh`
+### Desktop Edition — Cross-Platform
 
 </div>
 
-### Descripción General
+### Overview
 
-Este instalador despliega `desktop.py` como una **aplicación de sistema** en cualquier distribución Linux de escritorio compatible. A diferencia de la edición Raspberry Pi (que opera en un entorno controlado con hardware fijo), la edición de escritorio está diseñada para ejecutarse en hardware heterogéneo, por lo que el instalador necesita gestionar gestores de paquetes y nombres de paquetes distintos según la distribución detectada.
+This installer deploys `desktop.py` as a **system-wide application** on any supported desktop Linux distribution. Unlike the Raspberry Pi edition (which targets fixed hardware), the desktop edition runs on heterogeneous machines, so the installer handles different package managers and distribution-specific package names automatically.
 
-El proceso instala la aplicación en `/opt/dragonfly_desktop/`, crea un entorno virtual Python aislado dentro de ese directorio (evitando conflictos con el Python del sistema) y registra un ejecutable global en `/usr/local/bin/dragonfly-gui`. A partir de ese momento, la herramienta puede lanzarse desde cualquier directorio con un único comando.
+It installs the application into `/opt/dragonfly_desktop/`, creates an isolated Python virtual environment inside that directory (preventing conflicts with system Python), and registers a global wrapper executable at `/usr/local/bin/dragonfly-gui`. Once installed, you can launch the tool from anywhere with a single command.
 
-El instalador requiere privilegios de root:
+The installer requires root privileges:
 
 ```bash
 sudo ./installers/install_desktop.sh
@@ -616,84 +626,84 @@ sudo ./installers/install_desktop.sh
 
 ---
 
-### Distribuciones soportadas
+### Supported Distributions
 
-La autodetección de SO lee `/etc/os-release` y bifurca la instalación según el campo `$ID` o `$ID_LIKE`:
+OS auto-detection reads `/etc/os-release` and branches based on `$ID` or `$ID_LIKE`:
 
-| Distribución / Familia | Gestor de paquetes |
+| Distribution / Family | Package Manager |
 |---|---|
 | Kali Linux | `apt-get` |
 | Parrot OS | `apt-get` |
 | Debian | `apt-get` |
-| Ubuntu (y derivados) | `apt-get` |
+| Ubuntu (and derivatives) | `apt-get` |
 | Arch Linux | `pacman` |
 | Manjaro | `pacman` |
-| Fedora (y derivados) | `dnf` |
+| Fedora (and derivatives) | `dnf` |
 
-Si la distribución no encaja en ninguna de estas familias, el instalador muestra un mensaje de error y se detiene, solicitando al operador que instale las dependencias manualmente.
+If a distribution does not match any of these families, the installer prints an error and exits, asking the operator to install dependencies manually.
 
 ---
 
-### Opciones del menú de instalación (`install_desktop.sh`)
+### Installer Menu Options (`install_desktop.sh`)
 
-| Opción | Descripción |
+| Option | Description |
 |---|---|
-| **1) Instalar DragonFly Desktop** | Ejecuta el flujo completo: dependencias → copia de archivos → venv → ejecutable global. |
-| **2) Desinstalar DragonFly Desktop** | Elimina `/opt/dragonfly_desktop` y el binario `/usr/local/bin/dragonfly-gui`. |
-| **3) Salir** | Termina sin realizar cambios. |
+| **1) Install DragonFly Desktop (Auto-detect OS)** | Runs the full workflow: dependencies → file copy → venv → global executable. |
+| **2) Uninstall DragonFly Desktop** | Removes `/opt/dragonfly_desktop` and `/usr/local/bin/dragonfly-gui`. |
+| **3) Exit** | Exits without making any changes. |
 
 ---
 
-### Flujo recomendado: Edición Desktop
+### Recommended Workflow: Desktop Edition
 
-La instalación completa se realiza con la opción `1` y comprende **cuatro fases internas** que se ejecutan en secuencia automática.
+Select option `1` to run all **four internal phases** automatically in sequence.
 
 ---
 
-#### Fase 1 — Autodetección del sistema operativo e instalación de dependencias
+#### Phase 1 — OS Auto-Detection and Dependency Installation
 
-El script lee `/etc/os-release` e invoca el gestor de paquetes correspondiente. El conjunto de paquetes equivalente es el mismo en todas las distribuciones, aunque los nombres varían:
+Reads `/etc/os-release` and calls the matching package manager. Equivalent packages are installed across all supported distributions:
 
-**Paquetes instalados (nombres en Debian/Ubuntu/Kali):**
+**Debian/Ubuntu/Kali packages:**
 ```
 python3  python3-pip  python3-tk  python3-venv
 nmap  macchanger  aircrack-ng  hostapd  dnsmasq  tcpdump
 net-tools  iptables  bluez  x11-xserver-utils
 ```
 
-**Equivalentes en Arch Linux:**
+**Arch Linux equivalents:**
 ```
 python  python-pip  tk
 nmap  macchanger  aircrack-ng  hostapd  dnsmasq
 net-tools  iptables-nft  bluez  bluez-utils  xorg-xhost
 ```
 
-**Equivalentes en Fedora:**
+**Fedora equivalents:**
 ```
 python3  python3-pip  python3-tkinter
 nmap  macchanger  aircrack-ng  hostapd  dnsmasq
 net-tools  iptables  bluez  xhost
 ```
 
-> **Nota sobre `python3-tk`:** en sistemas Debian/Ubuntu, el módulo `tkinter` es un paquete separado del intérprete Python. Su ausencia provoca un `ImportError` al iniciar `desktop.py` con un mensaje poco descriptivo. El instalador garantiza su presencia independientemente de la distribución.
+> **Note on `python3-tk`:** on Debian/Ubuntu systems, `tkinter` is packaged separately from the Python interpreter. Missing it causes an opaque `ImportError` when launching `desktop.py`. The installer ensures it is present across all supported distributions.
 
 ---
 
-#### Fase 2 — Copia de archivos al directorio de instalación
+#### Phase 2 — Copying Files to the Installation Directory
 
 ```
 /opt/dragonfly_desktop/
 ```
 
-El instalador crea este directorio si no existe y copia el contenido completo de la raíz del repositorio dentro de él mediante `cp -r`. Esto incluye `desktop.py`, `ducky_logic.py`, `gadget_handler.py`, la carpeta `payloads/`, `evil_portals/` y cualquier otro recurso presente en el proyecto.
+The installer creates this directory if absent and copies the full repository contents into it via `cp -r`, including `desktop.py`, `dragonfly/`, `modules/`, `payloads/`, `evil_portals/`, and all other project assets.
 
-La ruta de instalación `/opt/` es la ubicación estándar de FHS (Filesystem Hierarchy Standard) para aplicaciones de terceros que no son gestionadas por el gestor de paquetes del sistema, garantizando coexistencia sin interferir con el árbol de directorios del SO.
+`/opt/` follows the Filesystem Hierarchy Standard (FHS) for third-party applications not managed by the OS package manager, keeping the deployment cleanly separated from the system tree.
 
 ---
 
-#### Fase 3 — Entorno Virtual Python (venv) y dependencias de Python
+#### Phase 3 — Python Virtual Environment (`venv`) and Dependencies
 
-Dentro de `/opt/dragonfly_desktop/`, el instalador crea un entorno virtual Python aislado:
+Inside `/opt/dragonfly_desktop/`, the installer creates an isolated Python virtual environment:
 
 ```bash
 cd /opt/dragonfly_desktop
@@ -703,30 +713,30 @@ pip install --upgrade pip
 pip install customtkinter pyserial
 ```
 
-El uso de un `venv` dedicado ofrece tres ventajas críticas en el contexto de un escritorio de auditoría:
+Using a dedicated `venv` provides three key benefits on an auditing workstation:
 
-1. **Aislamiento total:** `customtkinter` y sus dependencias no contaminan el Python del sistema ni entran en conflicto con versiones instaladas vía APT/pacman.
-2. **Portabilidad:** la instalación en `/opt/dragonfly_desktop/venv` es autocontenida. Si el operador actualiza el Python del sistema, la suite sigue funcionando desde su propio intérprete.
-3. **Desinstalación limpia:** eliminar `/opt/dragonfly_desktop` borra también el venv completo sin dejar residuos en el sistema.
+1. **Full isolation:** `customtkinter` and its dependencies never pollute system Python or conflict with APT/pacman packages.
+2. **Portability:** `/opt/dragonfly_desktop/venv` is self-contained; OS Python upgrades will not break the suite.
+3. **Clean uninstallation:** deleting `/opt/dragonfly_desktop` removes the entire virtual environment with zero leftovers.
 
 ---
 
-#### Fase 4 — Creación del ejecutable global `dragonfly-gui`
+#### Phase 4 — Creating the Global `dragonfly-gui` Executable
 
-El instalador genera el script `/usr/local/bin/dragonfly-gui` y le otorga permisos de ejecución. Este script actúa como **wrapper de lanzamiento** y resuelve dos problemas habituales al ejecutar aplicaciones gráficas como root en sistemas modernos:
+The installer creates `/usr/local/bin/dragonfly-gui` and makes it executable. This **launcher wrapper** solves two common issues when running GUI tools as root on modern Linux systems:
 
-**Problema 1 — Display Wayland/X11 como root:**
-En distribuciones modernas con Wayland o X11 con restricciones de Xauth, el usuario root no tiene permiso por defecto para abrir ventanas en el display del usuario que inició sesión. El wrapper resuelve esto con:
+**Issue 1 — Wayland/X11 display access as root:**
+On modern distributions using Wayland or restricted Xauth setups, `root` is denied permission to open windows on the logged-in user's display by default. The wrapper handles this with:
 
 ```bash
 xhost +SI:localuser:root > /dev/null 2>&1
 export DISPLAY=${DISPLAY:-:0}
 ```
 
-`xhost +SI:localuser:root` añade a root a la lista de control de acceso del servidor X del display activo, sin abrir el acceso a todos los usuarios del sistema (que sería el caso de `xhost +`). La variable `${DISPLAY:-:0}` garantiza que, si `$DISPLAY` no está definida en el entorno de root (común al usar `sudo` sin `-E`), se use `:0` como fallback.
+`xhost +SI:localuser:root` grants display access exclusively to `root` without opening the X server to all local users (unlike `xhost +`). `${DISPLAY:-:0}` falls back to `:0` if `$DISPLAY` is not preserved under `sudo`.
 
-**Problema 2 — Activación del venv:**
-El wrapper activa el entorno virtual antes de lanzar Python:
+**Issue 2 — Activating the virtual environment:**
+The wrapper activates the isolated venv before launching Python:
 
 ```bash
 cd /opt/dragonfly_desktop
@@ -734,56 +744,56 @@ source venv/bin/activate
 python3 desktop.py
 ```
 
-**Limpieza post-cierre:**
-Al terminar `desktop.py`, el wrapper revoca inmediatamente el permiso que había concedido a root:
+**Post-exit cleanup:**
+As soon as `desktop.py` closes, the wrapper immediately revokes root's display access:
 
 ```bash
 xhost -SI:localuser:root > /dev/null 2>&1
 ```
 
-Esto garantiza que la política de acceso al display queda exactamente como estaba antes de lanzar la herramienta, sin dejar permisos residuales.
+This restores the exact display access policy that existed before launch, leaving no lingering permissions.
 
-**Uso tras la instalación:**
+**Usage after installation:**
 
 ```bash
 sudo dragonfly-gui
 ```
 
-El binario está disponible en `$PATH` de forma global. No es necesario navegar al directorio del proyecto ni activar manualmente el venv.
+The command is globally available in `$PATH`—no need to navigate to the project directory or activate the venv manually.
 
 ---
 
-#### Desinstalación (Opción 2)
+#### Uninstallation (Option 2)
 
 ```bash
 sudo ./installers/install_desktop.sh
-# → Seleccionar opción 2
+# → Select option 2
 ```
 
-El proceso elimina:
+Removes:
 
-| Componente | Ruta |
+| Component | Path |
 |---|---|
-| Directorio de instalación completo (incluyendo venv) | `/opt/dragonfly_desktop/` |
-| Ejecutable global | `/usr/local/bin/dragonfly-gui` |
-| Paquetes APT/pacman/dnf | **No eliminados** (por diseño) |
+| Full installation directory (including venv) | `/opt/dragonfly_desktop/` |
+| Global executable | `/usr/local/bin/dragonfly-gui` |
+| System packages (APT/pacman/dnf) | **Preserved** (by design) |
 
 ---
 
-### Comparativa de arquitecturas de instalación
+### Installer Architecture Comparison
 
-| Característica | `install_raspi.sh` | `install_desktop.sh` |
+| Feature | `install_raspi.sh` | `install_desktop.sh` |
 |---|---|---|
-| Sistema operativo objetivo | Raspberry Pi OS Lite 32-bits (sin GUI) | Kali, Parrot, Debian, Ubuntu, Arch, Fedora |
-| Motor gráfico | X11 + Openbox (construido por el instalador) | Entorno de escritorio existente del sistema |
-| Arranque automático | Sí (autologin consola → startx → kiosco) | No (lanzamiento manual con `dragonfly-gui`) |
-| Directorio de instalación | Ruta del repositorio (in-place) | `/opt/dragonfly_desktop/` (sistema) |
-| Ejecutable global | No (lanzado por `.xinitrc`) | Sí (`/usr/local/bin/dragonfly-gui`) |
-| Entorno Python | Python de sistema (APT) | venv aislado en `/opt/dragonfly_desktop/venv/` |
-| Dependencias Python extra | `python3-netifaces`, `python3-aioquic` (APT) | `customtkinter` (pip, dentro del venv) |
-| Responder | Instalado en `/opt/Responder/` | No incluido |
-| USB Gadget HID | Configurado en `/usr/local/bin/usb_gadget.sh` | No aplicable |
-| Desinstalación | Módular (por componentes individuales) | Completa (directorio + binario) |
+| Target OS | Raspberry Pi OS Lite 32-bit (headless) | Kali, Parrot, Debian, Ubuntu, Arch, Fedora |
+| Graphics stack | X11 + Openbox (built by installer) | Existing system desktop environment |
+| Auto-start on boot | Yes (console autologin → `startx` → kiosk) | No (manual launch via `dragonfly-gui`) |
+| Install directory | Repository directory (in-place) | `/opt/dragonfly_desktop/` (system-wide) |
+| Global executable | No (launched by `.xinitrc`) | Yes (`/usr/local/bin/dragonfly-gui`) |
+| Python environment | System Python (APT) | Isolated venv in `/opt/dragonfly_desktop/venv/` |
+| Extra Python dependencies | `python3-netifaces`, `python3-aioquic` (APT) | `customtkinter`, `pyserial` (pip inside venv) |
+| Responder | Installed in `/opt/Responder/` | Not included |
+| USB Gadget HID / Composite | Configured in `/usr/local/bin/usb_gadget.sh` | Not applicable |
+| Uninstallation | Modular (individual components) | Full (directory + wrapper binary) |
 
 ---
 
@@ -793,31 +803,31 @@ El proceso elimina:
 
 
 
-## Gadgets de Hardware — Firmware
+## Hardware Gadgets — Firmware
 
 
 </div>
 
-La carpeta `gadgets/` contiene el firmware para extender las capacidades físicas del sistema más allá de lo que ofrece el software puro. Estos módulos de hardware se comunican con la aplicación principal a través del puerto serie USB y son gestionados por `gadget_handler.py`.
+The `gadgets/` directory contains firmware extending DragonFly's physical capabilities beyond software alone. These hardware modules communicate with the main application over USB serial and are managed by `gadget_handler.py`.
 
 ---
 
 ### Blue-Fly
 
-**Archivo de firmware:** `BlueFly_Firmware.ino`
-**Gestor de software:** `gadget_handler.py`
+**Firmware file:** `BlueFly_Firmware.ino`
+**Software handler:** `gadget_handler.py`
 
-Blue-Fly es un gadget de interferencia y análisis de radiofrecuencia en la banda de 2.4 GHz, construido sobre un ESP32 con dos módulos nRF24L01 conectados a los buses VSPI y HSPI del microcontrolador. El firmware aprovecha la arquitectura dual-core del ESP32 para maximizar la cobertura espectral: Core 0 gestiona el módulo VSPI (comenzando en el canal 45) y Core 1 gestiona el módulo HSPI (comenzando en el canal 60) de forma completamente paralela e independiente.
+Blue-Fly is a 2.4 GHz RF jamming and analysis gadget built on an ESP32 with two nRF24L01 transceivers wired to the microcontroller's VSPI and HSPI buses. The firmware leverages the ESP32's dual-core architecture to maximize spectral coverage: Core 0 drives the VSPI module (starting on channel 45) while Core 1 independently drives the HSPI module (starting on channel 60) in parallel.
 
-#### Capacidades
+#### Capabilities
 
-- **Jammer de 2.4 GHz (Sweep Jam)**: los dos módulos nRF24L01 recorren los 84 canales de la banda de 2.4 GHz a máxima potencia (`RF24_PA_MAX`), tasa de datos de 2 Mbps y sin CRC, transmitiendo payloads de ruido de 5 bytes. La saturación simultánea desde dos módulos en canales complementarios maximiza la densidad de interferencia, afectando comunicaciones Wi-Fi, Bluetooth y Zigbee que operen en la misma banda.
-- **Frequency Hopping**: un toggle switch físico conectado al GPIO 33 selecciona el modo de salto entre **SWEEP** (barrido secuencial) y **RANDOM** (salto aleatorio), sin necesidad de modificar el firmware ni reiniciar el dispositivo.
-- **Control por duración**: el comando `SWEEP_JAM <modo> <segundos>` activa la interferencia durante un tiempo definido y la detiene automáticamente al expirar. Pasar `0` segundos activa el modo indefinido.
-- **Pantalla OLED**: un display SSD1306 de 128x64 conectado por I2C muestra el estado del gadget (Iniciado / Detenido) con un indicador parpadeante durante la operación activa.
-- **Protocolo serie**: la comunicación con el software anfitrión se realiza a 115200 baudios. Los comandos soportados son `SWEEP_JAM`, `STOP` y `STATUS`. El firmware responde con `JAMMING_STARTED`, `STOPPED`, `JAMMING_ACTIVE` o `JAMMING_INACTIVE` según corresponda.
+- **2.4 GHz Jammer (Sweep Jam)**: both nRF24L01 modules sweep across all 84 channels of the 2.4 GHz band at maximum output power (`RF24_PA_MAX`), 2 Mbps data rate, and CRC disabled, transmitting 5-byte noise payloads. Simultaneous saturation across complementary channels maximizes interference density against Wi-Fi, Bluetooth, and Zigbee communications operating in the band.
+- **Frequency Hopping**: a physical toggle switch wired to GPIO 33 selects between **SWEEP** (sequential sweep) and **RANDOM** (random hopping) without reflashing or rebooting.
+- **Duration Control**: `SWEEP_JAM <mode> <seconds>` enables jamming for a fixed duration and stops automatically once expired. Passing `0` seconds enables continuous mode.
+- **OLED Display**: an I2C 128x64 SSD1306 display shows gadget status (`Started` / `Stopped`) with a blinking indicator during active transmission.
+- **Serial Protocol**: communicates with the host software at 115200 baud. Supported commands are `SWEEP_JAM`, `STOP`, and `STATUS`. The firmware replies with `JAMMING_STARTED`, `STOPPED`, `JAMMING_ACTIVE`, or `JAMMING_INACTIVE` accordingly.
 
-El módulo `gadget_handler.py` gestiona la conexión serie con reconexión automática y hot-plugging. Al iniciar, espera la cadena `Gadget listo` que el firmware emite en `setup()`. Si el dispositivo se desconecta físicamente durante la sesión, el gestor detecta la ausencia del archivo de dispositivo en `/dev/` y limpia el estado de forma segura, permitiendo una reconexión posterior sin reiniciar la aplicación.
+The `gadget_handler.py` module manages the serial link with automatic reconnection and hot-plugging support. On startup, it waits for the `Gadget ready` string (also compatible with legacy `Gadget listo`) emitted by the firmware during `setup()`. If the device is physically unplugged mid-session, the handler detects the missing `/dev/` node and safely resets state, enabling seamless reconnection without restarting the app.
 
 ---
 
@@ -831,13 +841,13 @@ El módulo `gadget_handler.py` gestiona la conexión serie con reconexión autom
 
 ---
 
-### Pinout Físico — Blue-Fly
+### Physical Pinout — Blue-Fly
 
 
 
 ### HSPI
 
-| 1st nRF24L01 module Pin | HSPI Pin (ESP32) | 10uf capacitor |
+| 1st nRF24L01 Module Pin | HSPI Pin (ESP32) | 10 µF Capacitor |
 |---------------|------------------|--------------------|
 | VCC           | 3.3V             | (+) capacitor |
 | GND           | GND              | (-) capacitor |
@@ -854,7 +864,7 @@ El módulo `gadget_handler.py` gestiona la conexión serie con reconexión autom
 
 
 
-| 2nd nRF24L01 module Pin | VSPI Pin (ESP32) | 10uf capacitor |
+| 2nd nRF24L01 Module Pin | VSPI Pin (ESP32) | 10 µF Capacitor |
 |---------------|------------------|--------------------|
 | VCC           | 3.3V             | (+) capacitor |
 | GND           | GND              | (-) capacitor |
@@ -867,7 +877,7 @@ El módulo `gadget_handler.py` gestiona la conexión serie con reconexión autom
 
 
 
-> Se recomienda colocar un condensador electrolítico de 100 µF entre VCC y GND en cada módulo nRF24L01 para estabilizar la alimentación durante los picos de transmisión a máxima potencia. La ausencia de este condensador puede causar reinicios inesperados del ESP32 o comportamiento errático de los módulos de radio.
+> Placing a 100 µF electrolytic capacitor across VCC and GND on each nRF24L01 module is strongly recommended to stabilize power during peak full-power transmission spikes. Omitting this capacitor can cause unexpected ESP32 brownout resets or erratic radio behavior.
 
 ### OLED Display I2C 
 
@@ -877,15 +887,15 @@ El módulo `gadget_handler.py` gestiona la conexión serie con reconexión autom
 |------------------------|-------|
 |          GND           |  GND  |
 |          VCC           | 3.3V  |
-|          SCL           |GPIO 5 |
-|          SDA           |GPIO 4 |
+|          SCL           | GPIO 5 |
+|          SDA           | GPIO 4 |
 
 
 ---
 
 <div align="center">
 
-## Estructura del Repositorio
+## Repository Structure
 
 </div>
 
@@ -893,61 +903,76 @@ El módulo `gadget_handler.py` gestiona la conexión serie con reconexión autom
 DragonFly/
 ├── LICENSE
 ├── README.md
-├── desktop.py              # Interfaz desktop multiplataforma
-├── raspi.py                # Interfaz táctil para Raspberry Pi
-├── evil_portals/           # Portales cautivos HTML
-│   ├── cablesat/           # CableSat (192.168.100.1)
+├── requirements.txt
+├── desktop.py              # Cross-platform desktop interface
+├── raspi.py                # Touch interface for Raspberry Pi
+├── dragonfly/              # Core application architecture (config, core, services, UI)
+│   ├── config.py
+│   ├── core/
+│   ├── services/
+│   └── ui/
+├── evil_portals/           # HTML captive portals
+│   ├── cablesat/           # CableSat (El Salvador — 192.168.100.1)
 │   │   ├── index.html
 │   │   └── success.html
-│   ├── claro/              # Claro Hogar (192.168.100.1)
+│   ├── claro/              # Claro Hogar (El Salvador — 192.168.100.1)
 │   │   ├── index.html
 │   │   └── success.html
-│   ├── darkweb_burla/      # Concientización estilo darkweb (192.168.0.1)
+│   ├── digicel/            # Digicel Home (El Salvador — 192.168.0.1)
 │   │   ├── index.html
 │   │   └── success.html
-│   ├── digicel/            # Digicel Home (192.168.0.1)
-│   │   ├── index.html
-│   │   └── success.html
-│   ├── movistar/           # Movistar Fibra (192.168.1.1)
-│   │   ├── index.html
-│   │   └── success.html
-│   ├── router_generico/    # Gateway genérico (192.168.0.1)
-│   │   ├── index.html
-│   │   └── success.html
-│   ├── tigo/               # Tigo Smart WiFi (192.168.1.1)
-│   │   ├── index.html
-│   │   └── success.html
-│   ├── portal_01/
+│   ├── firmware/           # Generic router firmware update prompt
 │   │   └── index.html
-│   └── portal_02/
+│   ├── generic_router/     # Generic router / gateway (192.168.0.1)
+│   │   ├── index.html
+│   │   └── success.html
+│   ├── movistar/           # Movistar Fibra (El Salvador — 192.168.1.1)
+│   │   ├── index.html
+│   │   └── success.html
+│   ├── tigo/               # Tigo Smart WiFi (El Salvador — 192.168.1.1)
+│   │   ├── index.html
+│   │   └── success.html
+│   └── verification/       # Generic WiFi security verification
 │       └── index.html
-├── gadgets/                # Firmware para hardware externo
-│   └── BlueFly_Firmware.ino
-├── icons/                  # Iconos para la interfaz gráfica
+├── gadgets/                # External hardware firmware
+│   ├── BlueFly_Firmware.ino
+│   └── SubGHz_Firmware.ino
+├── icons/                  # GUI icons
 │   ├── destroy.png
 │   ├── ducky.png
 │   ├── jammer.png
 │   ├── mac.png
 │   ├── poison.png
 │   ├── recon.png
+│   ├── sub1ghz.png
 │   ├── utils.png
 │   └── wifi.png
-├── installers/             # Instaladores automatizados
+├── images/                 # Documentation images
+│   ├── blue-fly.png
+│   ├── cover.png
+│   ├── logo.png
+│   └── raspi-zero.png
+├── installers/             # Automated installers
 │   ├── install_desktop.sh
 │   └── install_raspi.sh
-├── modules/                # Lógica central e integraciones backend
+├── modules/                # Core logic and hardware integrations
 │   ├── __init__.py
-│   ├── ducky_logic.py      # Motor de inyección HID Rubber Ducky
-│   ├── gadget_handler.py   # Gestor de comunicación serie con ESP32
-│   └── poison_logic.py     # Lógica de intercepción de red
-└── payloads/               # Scripts Rubber Ducky (.txt)
-    ├── auditoria.txt
-    ├── cmatrix_flood.txt
-    ├── prueba_teclas.txt
-    ├── rickroll.txt
-    ├── windows_fake_update.txt
-    ├── windows_rickroll.txt
-    └── windows_tts.txt
+│   ├── ducky_logic.py      # Rubber Ducky HID injection engine
+│   ├── gadget_handler.py   # ESP32 serial communication handler
+│   ├── poison_logic.py     # USB network interception logic
+│   └── sub1ghz_logic.py    # Sub-1 GHz RF logic
+├── payloads/               # Rubber Ducky scripts (.txt)
+│   ├── cmatrix_flood.txt
+│   ├── key_test.txt
+│   ├── rickroll.txt
+│   ├── system_audit.txt
+│   ├── windows_fake_update.txt
+│   ├── windows_rickroll.txt
+│   └── windows_tts.txt
+└── tests/                  # Unit tests
+    ├── test_evil_twin_internet.py
+    ├── test_routing.py
+    └── test_wifi_interfaces_internet.py
 ```
 
 ---
@@ -955,7 +980,7 @@ DragonFly/
 <div align="center">
 
 
-## Top de contribuidores
+## Top Contributors
 
 </div>
 
@@ -972,21 +997,21 @@ DragonFly/
 
 <div align="center">
 
-## Advertencia Legal:
+## Legal Disclaimer
 
 
 </div>
 
-DragonFly ha sido desarrollado exclusivamente con fines educativos y para la realización de auditorías de seguridad autorizadas por escrito. El uso de esta herramienta contra sistemas o redes sin el consentimiento explícito del propietario constituye una violación de las leyes de ciberseguridad en la mayoría de jurisdicciones. Los desarrolladores no asumen responsabilidad por el mal uso de este software. La ética profesional y el cumplimiento normativo son responsabilidad exclusiva del operador.
+DragonFly was developed exclusively for educational purposes and authorized security audits backed by written permission. Using this tool against systems or networks without explicit authorization from the owner violates cybersecurity laws in most jurisdictions. The developers assume no liability for any misuse of this software. Professional ethics and regulatory compliance are solely the responsibility of the operator.
 
 ---
 
 <div align="center">
 
-## Licencia
+## License
 
 </div>
 
-Este proyecto se distribuye bajo los términos de la licencia MIT. Consulta el archivo `LICENSE` en la raíz del repositorio para más información.
+This project is distributed under the terms of the MIT License. See the `LICENSE` file in the repository root for full details.
 
 ---

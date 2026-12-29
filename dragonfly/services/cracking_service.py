@@ -1,6 +1,6 @@
 """
-dragonfly/services/cracking_service.py - Servicio de fuerza bruta offline para handshakes WPA/WPA2.
-Utiliza aircrack-ng contra archivos de captura .cap y diccionarios de contraseñas.
+dragonfly/services/cracking_service.py - Offline WPA/WPA2 handshake dictionary audit service.
+Runs aircrack-ng against .cap capture files and password wordlists.
 """
 
 import os
@@ -12,7 +12,7 @@ from dragonfly.core.subprocess_utils import safe_run
 
 class CrackingService:
     """
-    Gestiona ataques de diccionario offline aprovechando recursos de CPU en equipos Desktop.
+    Manages offline wordlist verification using desktop CPU resources.
     """
 
     def __init__(self, executor: CommandExecutor = None):
@@ -21,25 +21,25 @@ class CrackingService:
 
     @staticmethod
     def get_default_wordlist() -> str:
-        """Retorna la ruta al diccionario predeterminado si existe."""
+        """Returns the path to the default wordlist if it exists."""
         if os.path.exists(DEFAULT_WORDLIST):
             return DEFAULT_WORDLIST
         return ""
 
     def start_crack(self, cap_path: str, wordlist_path: str, on_output=None, on_finish=None):
         """
-        Lanza aircrack-ng contra el archivo de captura con el diccionario proporcionado.
+        Runs aircrack-ng against the capture file with the given wordlist.
         """
         if not os.path.exists(wordlist_path):
             if on_output:
-                on_output(f"\n[!] ERROR: El diccionario no existe en: {wordlist_path}")
+                on_output(f"\n[!] ERROR: Wordlist does not exist at: {wordlist_path}")
             if on_finish:
                 on_finish(-1)
             return None
 
         if not os.path.exists(cap_path):
             if on_output:
-                on_output(f"\n[!] ERROR: El archivo CAP no existe en: {cap_path}")
+                on_output(f"\n[!] ERROR: CAP file does not exist at: {cap_path}")
             if on_finish:
                 on_finish(-1)
             return None
@@ -47,9 +47,9 @@ class CrackingService:
         cmd = ["sudo", "aircrack-ng", "-w", wordlist_path, cap_path]
 
         if on_output:
-            on_output("\n[*] Preparando ataque de fuerza bruta con aircrack-ng...")
-            on_output(f"[*] Diccionario: {wordlist_path}")
-            on_output(f"[*] Archivo CAP: {cap_path}")
+            on_output("\n[*] Starting offline wordlist audit with aircrack-ng...")
+            on_output(f"[*] Wordlist: {wordlist_path}")
+            on_output(f"[*] CAP file: {cap_path}")
 
         self.is_running = True
 
@@ -59,16 +59,16 @@ class CrackingService:
                 on_finish(rc)
 
         return self.executor.run_async(
-            comando=cmd,
+            command=cmd,
             on_output=on_output,
             on_finish=finish_wrapper,
             use_shell=False
         )
 
     def stop_crack(self, on_output=None):
-        """Detiene forzosamente el proceso aircrack-ng en curso."""
+        """Forcibly stops the running aircrack-ng process."""
         if on_output:
-            on_output("\n[!] Abortando el ataque de fuerza bruta...")
+            on_output("\n[!] Aborting wordlist audit...")
         self.executor.stop_current()
         safe_run(["sudo", "pkill", "aircrack-ng"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.is_running = False
