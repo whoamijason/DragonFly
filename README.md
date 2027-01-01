@@ -426,19 +426,21 @@ sudo ./installers/install_raspi.sh
 
 | Option | Description |
 |---|---|
-| **1) Full Installation (All-in-One OS Lite)** | Runs all four phases in sequence. Recommended for a clean deployment from scratch. |
-| **2) Install Dependencies Only (APT + X11)** | Installs only APT packages (base system, X11 graphics stack, networking, and auditing tools). |
+| **1) Full Installation (All-in-One OS Lite)** | Runs all five phases in sequence (dependencies, USB gadget, SHCHV 2.4" SPI TFT & touch, kiosk, Responder). Recommended for a clean deployment from scratch. |
+| **2) Install Dependencies Only (APT + X11)** | Installs only APT packages (base system, X11 graphics stack, `xinput`/`xinput-calibrator`, networking, and auditing tools). |
 | **3) Configure USB Gadget Only** | Creates and registers `/usr/local/bin/usb_gadget.sh` and `usb_gadget.service` for persistent USB gadget profiles. |
-| **4) Configure Kiosk Environment & Sudoers Only** | Generates `.xinitrc`, configures the TFT framebuffer, enables console autologin, and adds the `sudoers` rule. |
-| **5) Install and Configure Responder** | Clones or updates Responder in `/opt/Responder` and generates its SSL certificates. |
-| **6) Remove Full Installation (Uninstall)** | Selectively reverses all installer changes without removing system APT packages. |
-| **7) Exit** | Exits without making any changes. |
+| **4) Configure SHCHV 2.4" SPI TFT Display & Touch Only** | Enables SPI and configures stock Raspberry Pi OS `fbtft` (ILI9340/ILI9341) + `ads7846` (XPT2046) overlays in `/boot/firmware/config.txt`, X11 `evdev` touch calibration, `99-fbdev.conf`, and `df-tft-recover.service`. |
+| **5) Configure Kiosk Environment & Sudoers Only** | Generates `.xinitrc`, configures TFT framebuffer recovery when a TFT overlay is active, enables console autologin, and adds the `sudoers` rules. |
+| **6) Install and Configure Responder** | Clones or updates Responder in `/opt/Responder` and generates its SSL certificates. |
+| **7) Calibrate Touchscreen (xinput-calibrator)** | Launches interactive 4-point touch calibration on the 2.4" TFT and persists the updated `evdev` calibration to `/etc/X11/xorg.conf.d/99-dragonfly-touch.conf`. |
+| **8) Remove Full Installation (Uninstall)** | Selectively reverses all installer changes (including the managed TFT block in `config.txt` and touch config) without removing system APT packages. |
+| **9) Exit** | Exits without making any changes. |
 
 ---
 
 ### Recommended Workflow: Raspberry Pi OS Lite Edition
 
-Deploying onto a Pi Zero 2 W involves **four phases**. Running option `1` (All-in-One) executes them in order, or you can invoke individual phases modularly.
+Deploying onto a Pi Zero 2 W involves **five phases**. Running option `1` (All-in-One) executes them in order, or you can invoke individual phases modularly.
 
 ---
 
@@ -459,6 +461,7 @@ git  openssl
 ```
 xserver-xorg  xinit  x11-xserver-utils
 xserver-xorg-input-libinput  xserver-xorg-input-evdev
+xinput  xinput-calibrator
 openbox
 xfonts-base  xfonts-75dpi
 xserver-xorg-video-fbdev
@@ -484,11 +487,39 @@ Generates `/usr/local/bin/usb_gadget.sh` and installs the `usb_gadget.service` s
 
 ---
 
-#### Phase 3 — X11 Kiosk Environment and Permissions (Option 4)
+#### Phase 3 — SHCHV 2.4" 320x240 SPI TFT Display & Touch (Option 4)
+
+Automatically configures the SHCHV 2.4" resistive touchscreen (ILI9341 display + XPT2046 touch controller on SPI0) using **stock Raspberry Pi OS Device Tree overlays**—no external `LCD-show` repository or third-party `.dtbo` blobs required:
+
+1. **Boot config management (`/boot/firmware/config.txt` or legacy `/boot/config.txt`):**
+   - Creates a one-time backup (`config.txt.dragonfly-tft.bak`).
+   - Idempotently writes a delimited block under `[all]` with explicit `dtoverlay=` scope resets (preserving `dtoverlay=dwc2` managed by `usb_gadget.py`):
+     ```ini
+     # >>> DragonFly TFT Display (SHCHV 2.4" SPI) >>>
+     dtoverlay=
+     dtparam=spi=on
+     dtoverlay=fbtft,spi0-0,ili9340,bgr
+     dtparam=reset_pin=27,dc_pin=22,rotate=270
+     dtparam=speed=32000000,fps=30,txbuflen=32768
+     dtoverlay=ads7846,cs=1,penirq=17,penirq_pull=2
+     dtparam=speed=2000000,xohms=60,pmax=255
+     dtoverlay=
+     # <<< DragonFly TFT Display <<<
+     ```
+   - Supports interactive orientation selection: **270° landscape** (default, matching standard Pi Zero 2 W mounting), **90° flipped landscape**, or **skip** (for HDMI or a manually configured display).
+2. **X11 resistive touch configuration (`/etc/X11/xorg.conf.d/99-dragonfly-touch.conf`):**
+   - Explicitly binds `Driver "evdev"` solely to `MatchProduct "ADS7846 Touchscreen"` (leaving `libinput` untouched for USB keyboards and mice) and writes rotation-matched default calibration values.
+   - If a specific unit exhibits touch offset, run option `7` (`Calibrate Touchscreen`) after rebooting. It launches `xinput_calibrator` on the 2.4" screen, persists the measured coordinates into `/etc/X11/xorg.conf.d/99-dragonfly-touch.conf`, and applies them immediately to the active X11 session.
+3. **Self-sufficient framebuffer recovery:**
+   - Configures `/usr/share/X11/xorg.conf.d/99-fbdev.conf`, `/usr/local/bin/df-tft-recover.sh`, `df-tft-recover.service`, and `/etc/sudoers.d/020_dragonfly_display` so running option `4` standalone is sufficient to bring up the TFT display on reboot.
+
+---
+
+#### Phase 4 — X11 Kiosk Environment and Permissions (Option 5)
 
 Constructs a minimal graphical boot environment from scratch in five sub-steps:
 
-**3.1 — `.xinitrc` file**
+**4.1 — `.xinitrc` file**
 
 Creates `~/.xinitrc` in the real user's home directory. Invoked by `startx`, it defines the entire X session:
 
@@ -505,31 +536,32 @@ exec sudo /usr/bin/python3 /path/to/project/raspi.py
 
 When `raspi.py` terminates (for instance, on shutdown from the GUI), `exec` ensures the X session exits alongside it, returning control to `tty1`.
 
-**3.2 — TFT Framebuffer Configuration (`99-fbdev.conf`)**
+**4.2 — TFT Framebuffer Configuration (`99-fbdev.conf` & `df-tft-recover.service`)**
 
-Creates `/usr/share/X11/xorg.conf.d/99-fbdev.conf` (along with automatic boot recovery via `/usr/local/bin/df-tft-recover.sh`) so Xorg binds to the Pi's TFT framebuffer (`/dev/fb1` or dynamically detected `/dev/fbN`) instead of HDMI:
+When an SPI TFT overlay is configured, creates `/usr/share/X11/xorg.conf.d/99-fbdev.conf` along with `/usr/local/bin/df-tft-recover.sh` and `df-tft-recover.service` so Xorg always binds to the Pi's TFT framebuffer (`/dev/fb0` or `/dev/fb1`, depending on whether HDMI is connected). If TFT setup was skipped for an HDMI-only deployment, `99-fbdev.conf` is omitted so Xorg uses the default HDMI/DRM output:
 
 ```
 Section "Device"
     Identifier "TFT Screen"
     Driver     "fbdev"
-    Option     "fbdev" "/dev/fb1"
+    Option     "fbdev" "/dev/fb0"
 EndSection
 ```
 
-> If your TFT display requires a specific device-tree overlay in `/boot/firmware/config.txt` (e.g., `dtoverlay=ili9341`), configure it manually beforehand, as overlay parameters depend on the exact display hardware.
+At boot, `df-tft-recover.service` detects `fb_ili9340` / `fb_ili9341` in `/sys/class/graphics/fb*`, reloads the matching `fbtft` module if necessary, and updates `99-fbdev.conf` before `getty@tty1` triggers `startx`.
 
-**3.3 — Console Autologin**
+**4.3 — Console Autologin**
 
 Runs `raspi-config nonint do_boot_behaviour B2` to enable **"Console Autologin"**, automatically logging the configured user into `tty1` without prompting for a password. If `raspi-config` is unavailable, this step prints a notice and must be configured manually (typically via `getty@tty1.service` in `systemd`).
 
-**3.4 — Automatic `startx` Trigger in `.profile`**
+**4.4 — Automatic `startx` Trigger in `.profile`**
 
 Appends the following block to the real user's `~/.profile`:
 
 ```bash
 # Automatically start graphical environment for DragonFly
 if [[ -z $DISPLAY ]] && [[ $(tty) = /dev/tty1 ]]; then
+    [ -x /usr/local/bin/df-tft-recover.sh ] && sudo -n /usr/local/bin/df-tft-recover.sh >/dev/null 2>&1 || true
     startx
 fi
 ```
@@ -542,19 +574,20 @@ SSH sessions and logins on other TTYs will never attempt to launch X11.
 
 The installer checks whether `startx` is already present in `.profile` before writing to avoid duplicate entries on re-runs.
 
-**3.5 — Passwordless `sudoers` Rule**
+**4.5 — Passwordless `sudoers` Rules**
 
-Writes `/etc/sudoers.d/010_dragonfly` with strict `0440` permissions:
+Writes `/etc/sudoers.d/010_dragonfly` and `/etc/sudoers.d/020_dragonfly_display` with strict `0440` permissions:
 
 ```
 <user> ALL=(ALL) NOPASSWD: /usr/bin/python3 /path/to/project/raspi.py
+<user> ALL=(ALL) NOPASSWD: /usr/local/bin/df-tft-recover.sh
 ```
 
-This is required because `.xinitrc` launches `raspi.py` via `sudo` inside an X11 session without a password agent. Restricting the rule strictly to the exact Python binary and project script path minimizes `NOPASSWD` exposure.
+This is required because `.xinitrc` launches `raspi.py` via `sudo` inside an X11 session without a password agent and `.profile` runs `df-tft-recover.sh` prior to `startx`. Restricting the rules strictly to exact binary paths minimizes `NOPASSWD` exposure.
 
 ---
 
-#### Phase 4 — Responder (Option 5)
+#### Phase 5 — Responder (Option 6)
 
 Installs and configures **Responder** (LLMNR/NBT-NS/mDNS poisoner) under `/opt/Responder`:
 
@@ -569,26 +602,28 @@ Installs and configures **Responder** (LLMNR/NBT-NS/mDNS poisoner) under `/opt/R
 
 ---
 
-#### Uninstallation (Option 6)
+#### Uninstallation (Option 8)
 
 Uninstallation is **surgical**: it removes only components created by the installer while leaving APT packages intact so other operator tools on the system are never broken:
 
 | Component | Action |
 |---|---|
 | `/opt/Responder` | Removed with `rm -rf` |
-| `/usr/local/bin/usb_gadget.sh` | Removed |
+| `/usr/local/bin/usb_gadget.sh` & `usb_gadget.service` | Disabled and removed |
 | Active gadget in `sysfs` | Unbound from UDC and removed from `/sys/kernel/config/usb_gadget/` |
-| `~/.xinitrc` | Removed |
-| `/usr/share/X11/xorg.conf.d/99-fbdev.conf` | Removed |
+| Managed TFT block in `/boot/firmware/config.txt` | Cleanly stripped (leaving other boot settings intact) |
+| `/etc/X11/xorg.conf.d/99-dragonfly-touch.conf` | Removed |
+| `~/.xinitrc` & `/usr/share/X11/xorg.conf.d/99-fbdev.conf` | Removed |
+| `/usr/local/bin/df-tft-recover.sh` & `df-tft-recover.service` | Disabled and removed |
 | Autostart block in `~/.profile` | Cleanly stripped line by line with `awk` |
-| `/etc/sudoers.d/010_dragonfly` | Removed |
+| `/etc/sudoers.d/010_dragonfly` & `020_dragonfly_display` | Removed |
 | APT packages | **Preserved** (by design) |
 
 ---
 
 ### First Boot After Installation
 
-After completing all four phases, reboot the Pi:
+After completing all five phases, reboot the Pi:
 
 ```bash
 sudo reboot

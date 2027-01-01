@@ -645,8 +645,20 @@ def set_dr_mode(mode: str, log=None) -> bool:
             pass
 
     filtered = [line for line in lines if not line.strip().startswith("dtoverlay=dwc2")]
-    if filtered and filtered[-1].strip():
+    while filtered and not filtered[-1].strip():
+        filtered.pop()
+
+    # Ensure dtoverlay=dwc2 never lands inside a conditional section (e.g. [cm5]/[pi5]).
+    last_section = ""
+    for line in filtered:
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            last_section = stripped
+
+    if filtered:
         filtered.append("")
+    if last_section and last_section != "[all]":
+        filtered.append("[all]")
     filtered.append(f"dtoverlay=dwc2,dr_mode={mode}")
 
     try:
