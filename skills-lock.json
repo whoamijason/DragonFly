@@ -1,0 +1,33 @@
+{
+  "skills": {
+    "design-system": {
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "computedHash": "ea43527b6f738c03f2a5fbaf76a2567b0271ebbb0d158aa9c618321366aaaff8",
+      "skillPath": "design/skills/design-system/SKILL.md",
+      "source": "anthropics/knowledge-work-plugins",
+      "sourceType": "github"
+    },
+    "python-testing-patterns": {
+      "commit": "6bd882757248cbe78282d8625b61fec169bf3045",
+      "computedHash": "8113c05a831d4872c9294b0df26a335c09af423ee2e23d8b9b6817b300d96796",
+      "skillPath": "plugins/python-development/skills/python-testing-patterns/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "ux-copy": {
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "computedHash": "107740b4daeea92f9bed76fb89ad55b7dbe6733af418baeb797e6d577fe6faeb",
+      "skillPath": "design/skills/ux-copy/SKILL.md",
+      "source": "anthropics/knowledge-work-plugins",
+      "sourceType": "github"
+    },
+    "ux-heuristics": {
+      "commit": "b42b7c3fe20682c33d7153d81cfb7eb880394479",
+      "computedHash": "b03592a080d70c0a21daa64fb71eae0fbe2b1f3faf71fff43d3966b23b864a93",
+      "skillPath": "ux-heuristics/SKILL.md",
+      "source": "wondelai/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

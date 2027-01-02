@@ -1,12 +1,12 @@
 """
-dragonfly/ui/raspi/views - Modular views for the Raspberry Pi edition.
+dragonfly/ui/raspi/views - Modular Monolith Deck touch views for Raspberry Pi.
 """
 
 from dragonfly.ui.raspi.views.base_view import BaseView
 from dragonfly.ui.raspi.views.home_view import HomeView
 from dragonfly.ui.raspi.views.recon_view import ReconView
 from dragonfly.ui.raspi.views.mac_view import MacView
-from dragonfly.ui.raspi.views.wifi_view import WiFiView
+from dragonfly.ui.raspi.views.wifi import WiFiView
 from dragonfly.ui.raspi.views.gadgets_view import GadgetsView
 from dragonfly.ui.raspi.views.ducky_view import DuckyView
 from dragonfly.ui.raspi.views.poison_view import PoisonView
@@ -23,5 +23,5 @@ __all__ = [
     "DuckyView",
     "PoisonView",
     "UtilsView",
-    "ExplorerView"
+    "ExplorerView",
 ]
